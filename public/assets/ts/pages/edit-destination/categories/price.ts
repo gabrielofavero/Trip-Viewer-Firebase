@@ -12,17 +12,18 @@ export function loadCurrencySelects() {
 		const childs = getChildIDs(`${category}-box`);
 		for (const child of childs) {
 			const i = child.split('-').pop();
-			if (PRICE_OPTIONS) {
-				const select = getID(`${category}-price-${i}`);
-				const value = select.value;
-				select.innerHTML = PRICE_OPTIONS;
-				select.value = value;
-			} else {
-				getID(`${category}-price-${i}`).style.display = 'none';
-				getID(`${category}-other-price-${i}`).style.display = 'none';
-			}
+			const price = getPriceValue(category, i);
+			getID(`${category}-price-${i}`).innerHTML = PRICE_OPTIONS;
+			loadCurrencyValueAndVisibility(price, category, i);
 		}
 	}
+}
+
+export function getPriceValue(category, index) {
+	const select = getID(`${category}-price-${index}`);
+	return select.value && select.value !== 'other'
+		? select.value
+		: getID(`${category}-other-price-${index}`).value;
 }
 
 export function loadCurrencyOptions() {
@@ -70,6 +71,7 @@ export function getOtherPriceVisibility() {
 export function loadCurrencyValueAndVisibility(price, category, i) {
 	const priceSelect = getID(`${category}-price-${i}`);
 	const otherPriceDiv = getID(`${category}-other-price-${i}`);
+	priceSelect.style.display = PRICE_OPTIONS ? '' : 'none';
 
 	const texts = Array.from(priceSelect.options).map((option) => option.text);
 	const values = Array.from(priceSelect.options).map((option) => option.value);

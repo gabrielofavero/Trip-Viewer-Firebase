@@ -4,32 +4,42 @@
  */
 import { getID } from '../../../utils/dom.js';
 import { getState } from '../../../data/state.js';
+import { getUID } from '../../../data/firebase/auth.js';
+import { readCustomizationImageData } from '../../edit-trip/categories/customization.js';
 
 /** Build the sharing/compartilhamento object for a listing */
-export function buildSharingObject(): Record<string, any> {
-	// Preserve existing sharing data (editors, owner) from current state;
-	// for new listings, backend security rules will set owner = request.auth.uid.
-	const existing = getState().sharing || {};
+export async function buildSharingObject(): Promise<Record<string, any>> {
 	return {
-		editors: existing.editors || [],
-		owner: existing.owner || '',
 		active: true,
+		editors: [],
+		...getState().sharing,
+		owner: getState().sharing?.owner || (await getUID()),
 	};
 }
 
 /** Build the destinations array from the selected destination cards */
 export function buildDestinationsArray(): { id: string }[] {
 	const result: { id: string }[] = [];
-	const container = getID('has-destinations');
+	const container = getID('destinations-checkboxes');
 	if (!container) return result;
+	const savedRefs = getState().destinations || getState().destinationRefs || [];
+	const availableIds = new Set(Array.from(container.querySelectorAll('.destination-card'),
+		(card) => card.getAttribute('data-destination-id')));
 
 	// Destination cards use .destination-card.selected, not checkboxes
 	const cards = container.querySelectorAll('.destination-card.selected');
 	for (const card of cards) {
 		const destinationId = card.getAttribute('data-destination-id');
 		if (destinationId) {
-			result.push({ id: destinationId });
+			const savedRef = savedRefs.find(
+				(ref) => (ref.id || ref.destinationId) === destinationId,
+			) || {};
+			result.push({ ...savedRef, id: destinationId });
 		}
+	}
+	for (const ref of savedRefs) {
+		const id = ref.id || ref.destinationId;
+		if (id && !availableIds.has(id)) result.push(ref);
 	}
 	return result;
 }
@@ -39,52 +49,30 @@ export function buildImageObject(): Record<string, any> {
 	// Preserve existing image structure (e.g., nested background object, height)
 	const existing = getState().image || {};
 
-	// Get form values for image fields
-	const bgValue =
-		getID('link-background')?.getAttribute('value') ||
-		getID('link-background')?.getAttribute('data-value') ||
-		'';
-	const darkValue =
-		getID('link-logo-dark')?.getAttribute('value') ||
-		getID('link-logo-dark')?.getAttribute('data-value') ||
-		'';
-	const lightValue =
-		getID('link-logo-light')?.getAttribute('value') ||
-		getID('link-logo-light')?.getAttribute('data-value') ||
-		'';
-
-	// Preserve existing background object if form value is empty/non-existent,
-	// but use form value if it was changed (it comes back as a string URL).
-	const background = bgValue || existing.background || '';
-
 	return {
 		// Preserve height from existing state (no form field for it)
 		height: existing.height || '250px',
+		...existing,
 		active: (getID('images-enabled') as HTMLInputElement)?.checked ?? true,
-		background,
-		dark: darkValue || existing.dark || '',
-		light: lightValue || existing.light || '',
+		background: readCustomizationImageData('link-background', existing.background),
+		dark: readCustomizationImageData('link-logo-dark', existing.dark),
+		light: readCustomizationImageData('link-logo-light', existing.light),
 	};
 }
 
 /** Build the links object for a listing */
 export function buildLinksObject(): Record<string, any> {
-	const getVal = (id: string): string =>
-		(getID(id) as HTMLInputElement)?.value ||
-		(getID(id) as HTMLElement)?.getAttribute('data-value') ||
-		'';
-
-	// Preserve existing links that don't have form fields
-	const existing = getState().links || {};
+	const getVal = (id: string): string => getID(id).value;
 
 	return {
-		pdf: getVal('link-pdf') || existing.pdf || '',
-		vaccine: getVal('link-vaccine') || existing.vaccine || '',
-		maps: getVal('link-maps') || existing.maps || '',
-		sheet: getVal('link-sheet') || existing.sheet || '',
-		drive: getVal('link-drive') || existing.drive || '',
-		ppt: getVal('link-ppt') || existing.ppt || '',
-		active: (getID('links-enabled') as HTMLInputElement)?.checked ?? existing.active ?? false,
-		attachments: getVal('link-attachments') || existing.attachments || '',
+		...getState().links,
+		pdf: getVal('link-pdf'),
+		vaccine: getVal('link-vaccine'),
+		maps: getVal('link-maps'),
+		sheet: getVal('link-sheet'),
+		drive: getVal('link-drive'),
+		ppt: getVal('link-ppt'),
+		active: getID('links-enabled').checked,
+		attachments: getVal('link-attachments'),
 	};
 }

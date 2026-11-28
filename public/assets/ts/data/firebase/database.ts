@@ -217,53 +217,79 @@ export async function deleteSubcollection(collectionPath: string): Promise<numbe
 // Business logic functions
 export function createBatchOps() {
 	const db = firebase.firestore();
-	const batch = db.batch();
-	const ops = [];
+	const ops: { type: 'create' | 'set' | 'overwrite' | 'update' | 'delete'; path: string; data?: any }[] = [];
+	const checks: { path: string; matches: (data: any) => boolean }[] = [];
 
 	function ref(path) {
 		return db.doc(path);
 	}
 
-	function track(type, path, data?) {
-		ops.push({ type, path, data });
+	function applyWrites(writer: any) {
+		for (const op of ops) {
+			const doc = ref(op.path);
+			switch (op.type) {
+				case 'create':
+				case 'overwrite':
+					writer.set(doc, op.data, { merge: false });
+					break;
+				case 'set':
+					writer.set(doc, op.data, { merge: true });
+					break;
+				case 'update':
+					writer.update(doc, op.data);
+					break;
+				case 'delete':
+					writer.delete(doc);
+					break;
+			}
+		}
 	}
 
 	return {
 		create(path, data) {
 			const docRef = db.collection(path).doc(); // auto ID generated now
-			batch.set(docRef, data, { merge: false });
-			track('set', docRef.path, data);
+			ops.push({ type: 'create', path: docRef.path, data });
 			return docRef.id;
 		},
 
 		set(path, data) {
-			batch.set(ref(path), data, { merge: true });
-			track('set', path, data);
+			ops.push({ type: 'set', path, data });
 		},
 
 		overwrite(path, data) {
-			batch.set(ref(path), data, { merge: false });
-			track('overwrite', path, data);
+			ops.push({ type: 'overwrite', path, data });
 		},
 
 		update(path, data) {
-			batch.update(ref(path), data);
-			track('update', path, data);
+			ops.push({ type: 'update', path, data });
 		},
 
 		delete(path) {
-			batch.delete(ref(path));
-			track('delete', path);
+			ops.push({ type: 'delete', path: typeof path === 'string' ? path : path.path });
+		},
+
+		check(path: string, matches: (data: any) => boolean) {
+			checks.push({ path, matches });
 		},
 
 		/** Returns all tracked operations (for dryrun inspection). */
 		getOps: () => ops,
 
 		commit: async () => {
-			console.log('[Firestore batch] Operations to commit:', ops);
-
 			try {
-				await batch.commit();
+				if (checks.length) {
+					const committed = await db.runTransaction(async (transaction) => {
+						const snapshots = await Promise.all(checks.map(({ path }) => transaction.get(ref(path))));
+						if (!checks.every(({ matches }, index) => matches(snapshots[index].data()))) return false;
+						applyWrites(transaction);
+						return true;
+					});
+					if (!committed) return { success: false, conflict: true, operations: 0 };
+				} else {
+					const batch = db.batch();
+					applyWrites(batch);
+					await batch.commit();
+				}
 				incrementWrites(
 					ops.map(
 						(o) =>
@@ -278,10 +304,7 @@ export function createBatchOps() {
 					operations: ops.length,
 				};
 			} catch (error) {
-				console.error('[Firestore batch] Commit failed:', {
-					error,
-					operations: ops,
-				});
+				console.error('[Firestore batch] Commit failed:', error);
 
 				return {
 					success: false,
@@ -528,15 +551,18 @@ export async function getDestination(id, containerID?) {
 
 /** Get all accommodations for a trip from trips/{tripId}/accommodations */
 export async function getAccommodations(tripId: string): Promise<any[]> {
+	let accommodations;
 	if (isStaticMode()) {
 		const map = getStaticCollection(`${COLLECTION.TRIPS}/${tripId}/${SUBCOLLECTION.ACCOMMODATIONS}`);
-		return map ? Object.values(map) : [];
+		accommodations = map ? Object.values(map) : [];
+	} else {
+		const snapshot = await firebase
+			.firestore()
+			.collection(`${COLLECTION.TRIPS}/${tripId}/${SUBCOLLECTION.ACCOMMODATIONS}`)
+			.get();
+		accommodations = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 	}
-	const snapshot = await firebase
-		.firestore()
-		.collection(`${COLLECTION.TRIPS}/${tripId}/${SUBCOLLECTION.ACCOMMODATIONS}`)
-		.get();
-	return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+	return sortTripItems(accommodations, 'checkIn');
 }
 
 /** Get all transportation legs + settings for a trip from trips/{tripId}/transportation */
@@ -554,7 +580,7 @@ export async function getTransportation(tripId: string): Promise<{ legs: any[]; 
 				}
 			});
 		}
-		sortTransportationLegs(legs);
+		sortTripItems(legs, 'departure');
 		return { legs, settings };
 	}
 	const colRef = firebase
@@ -567,10 +593,10 @@ export async function getTransportation(tripId: string): Promise<{ legs: any[]; 
 		if (doc.id === '_settings') {
 			settings = doc.data();
 		} else {
-			legs.push({ id: doc.id, ...doc.data() });
+			legs.push({ ...doc.data(), id: doc.id });
 		}
 	});
-	sortTransportationLegs(legs);
+	sortTripItems(legs, 'departure');
 	return { legs, settings };
 }
 
@@ -582,23 +608,21 @@ export async function getTransportation(tripId: string): Promise<{ legs: any[]; 
  * departure date so they render in a sensible sequence instead of the random
  * document-ID order.
  */
-function sortTransportationLegs(legs: any[]) {
-	legs.sort((a, b) => {
+function sortTripItems(items: any[], dateKey: 'departure' | 'checkIn') {
+	return items.sort((a, b) => {
 		const orderA = a?.order ?? Number.MAX_SAFE_INTEGER;
 		const orderB = b?.order ?? Number.MAX_SAFE_INTEGER;
 		if (orderA !== orderB) return orderA - orderB;
 		// Same (or missing) order → chronological fallback, then doc-ID order
 		// for total stability.
-		const timeA = getLegDepartureTime(a) ?? Number.MAX_SAFE_INTEGER;
-		const timeB = getLegDepartureTime(b) ?? Number.MAX_SAFE_INTEGER;
+		const timeA = getItemDate(a?.dates?.[dateKey]) ?? Number.MAX_SAFE_INTEGER;
+		const timeB = getItemDate(b?.dates?.[dateKey]) ?? Number.MAX_SAFE_INTEGER;
 		if (timeA !== timeB) return timeA - timeB;
 		return String(a?.id ?? '').localeCompare(String(b?.id ?? ''));
 	});
 }
 
-/** Convert a leg's `dates.departure` DateObject to an epoch ms timestamp. */
-function getLegDepartureTime(leg: any): number | null {
-	const d = leg?.dates?.departure;
+function getItemDate(d: any): number | null {
 	if (!d || typeof d !== 'object') return null;
 	if (typeof d.year !== 'number' || typeof d.month !== 'number' || typeof d.day !== 'number') {
 		return null;
@@ -623,7 +647,7 @@ export async function getItinerary(tripId: string): Promise<any[]> {
 		.firestore()
 		.collection(`${COLLECTION.TRIPS}/${tripId}/${SUBCOLLECTION.ITINERARY}`)
 		.get();
-	return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+	return snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
 }
 
 /** Get trip summaries for a user from users/{uid}/tripSummaries */

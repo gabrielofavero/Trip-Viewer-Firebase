@@ -3,6 +3,7 @@ import { getHTMLpage } from '../../../app/main.js';
 import { translate } from '../../../i18n/translation.js';
 import { loadItineraryListeners } from './itinerary-module/itinerary-module.js';
 import { getDestinationMetadata } from '../../../data/services/destination.service.js';
+import { getState } from '../../../data/state.js';
 
 var DESTINATIONS = [];
 export var DESTINOS_DATA = {};
@@ -15,30 +16,33 @@ export var ACTIVE_DESTINATIONS = [];
  * section without fetching the destination documents on load.
  */
 export async function getDestinationsArray() {
-	const result = [];
-	for (const dest of ACTIVE_DESTINATIONS) {
-		const destinationId = dest.destinationId;
-		const entry: any = { id: destinationId, title: dest.title || '' };
+	const saved = getState().destinationRefs || getState().destinations || [];
+	const container = getID('destinations-checkboxes');
+	const cards = Array.from(container.querySelectorAll<HTMLElement>('.destination-card'));
+	const availableIds = new Set(cards.map((card) => card.dataset.destinationId));
+	const result = await Promise.all(cards.filter((card) => card.classList.contains('selected')).map(async (card) => {
+		const destinationId = card.dataset.destinationId;
+		const existing = saved.find((ref) => (ref.id || ref.destinationId) === destinationId);
+		const { destinations: _resolved, ...metadata } = existing || {};
+		const title = card.querySelector('.destination-card-name')?.textContent?.trim() || '';
+		const entry = { ...metadata, id: destinationId, title };
 		try {
 			const meta = await getDestinationMetadata(destinationId);
 			if (meta) Object.assign(entry, meta);
 		} catch (e) {
 			console.warn(`Failed to load metadata for destination ${destinationId}:`, e);
 		}
-		result.push(entry);
+		return entry;
+	}));
+	for (const ref of saved) {
+		const id = ref.id || ref.destinationId;
+		if (id && !availableIds.has(id)) result.push(ref);
 	}
 	return result;
 }
 
 // Active Destinations
 export async function loadActiveDestinations(firstBoot = true) {
-	ACTIVE_DESTINATIONS = [];
-	const destinationsEnabled = getID('destinations-enabled');
-	if (destinationsEnabled && !destinationsEnabled.checked) {
-		notifyActiveDestinationsChanged();
-		return;
-	}
-
 	let result = [];
 	const container = getID('destinations-checkboxes');
 	// Cards may be nested inside destination-folder groups, so look for every

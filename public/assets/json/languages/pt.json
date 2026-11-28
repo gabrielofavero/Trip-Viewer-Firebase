@@ -839,6 +839,7 @@
 				"success": "Documento salvo com sucesso",
 				"error": "Um erro impediu o documento de ser salvo",
 				"no_new_data": "Não há novos dados para salvar",
+				"conflict": "Uma versão mais recente foi salva. Suas alterações continuam aqui. Abra a versão mais recente em outra aba para revisá-la antes de reaplicar suas alterações.",
 				"unknown": "Ocorreu um erro ao verificar mudanças no documento",
 				"main": "Salvamento principal",
 				"user": "Salvamento de dados do usuário",

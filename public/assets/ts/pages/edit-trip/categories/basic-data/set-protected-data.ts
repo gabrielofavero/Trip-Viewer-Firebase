@@ -1,14 +1,13 @@
-import { getState, DOCUMENT_ID } from '../../../../data/state.js';
-import { getNewPinObject, isDataUnprotected, PIN } from './protected-data.js';
+import { DOCUMENT_ID, FIRESTORE_NEW_DATA } from '../../../../data/state.js';
+import { PIN } from './protected-data.js';
 import { FIRESTORE_EXPENSES_DATA, FIRESTORE_PROTECTED_DATA } from '../../edit-trip.js';
-import { getID, objectExistsAndHasKeys } from '../../../../utils/dom.js';
-import { FIRESTORE_NEW_DATA } from '../../../../data/state.js';
 import {
 	FIRESTORE_EXPENSES_NEW_DATA,
 	FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
 	FIRESTORE_PROTECTED_NEW_DATA,
 } from '../../set-trip.js';
 import { deepEqual } from '../../../../utils/diff.js';
+import { getID } from '../../../../utils/dom.js';
 
 export function setCurrentPreferencePIN(preference) {
 	if (preference === 'sensitive-only') {
@@ -21,194 +20,45 @@ export function setCurrentPreferencePIN(preference) {
 }
 
 export function setProtectedDataAndExpenses(ops) {
-	const pinType = FIRESTORE_NEW_DATA.pin;
-	if (pinType == 'no-pin') {
-		setProtectedDataWithoutPIN(ops);
-	} else if (['all-data', 'sensitive-only'].includes(pinType)) {
-		setProtectedDataWithPIN(ops);
-	} else throw new Error('Invalid expenses type');
-}
+	const currentPin = PIN.current;
+	const nextPin = FIRESTORE_NEW_DATA.pin === 'no-pin' ? '' : PIN.new || currentPin;
+	const protectedTripPath = (pin: string) => pin ? `trips/protected/${pin}/${DOCUMENT_ID}` : '';
+	const expensePath = (pin: string) => pin
+		? `expenses/protected/${pin}/${DOCUMENT_ID}`
+		: `expenses/${DOCUMENT_ID}`;
 
-function setProtectedDataWithoutPIN(ops) {
-	const hasCurrentExpenses = objectExistsAndHasKeys(FIRESTORE_EXPENSES_DATA);
-	const hasNewExpenses = objectExistsAndHasKeys(FIRESTORE_EXPENSES_NEW_DATA);
-	const currentHasViagens = hasCurrentViagens();
-
-	if (!getState()) {
-		setNewDocumentNoPin();
-	} else if (PIN.current) {
-		removePinAndSet();
-	} else {
-		setNoPinDocument();
-	}
-
-	function setNewDocumentNoPin() {
-		if (hasNewExpenses) {
-			ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-		}
-	}
-
-	function removePinAndSet() {
-		if (hasCurrentExpenses) {
-			ops.delete(`expenses/protected/${PIN.current}/${DOCUMENT_ID}`);
-		}
-
-		if (currentHasViagens) {
-			ops.delete(`trips/protected/${PIN.current}/${DOCUMENT_ID}`);
-		}
-
-		if (hasNewExpenses && !hasCurrentExpenses) {
-			ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-		} else if (hasNewExpenses && hasCurrentExpenses) {
-			ops.overwrite(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-		} else if (!hasNewExpenses && hasCurrentExpenses) {
-			ops.delete(`expenses/${DOCUMENT_ID}`);
-		}
-
-		ops.delete(`protected/${DOCUMENT_ID}`);
-	}
-
-	function setNoPinDocument() {
-		// Only write expenses if they actually changed from what's in Firestore
-		const expensesChanged = hasNewExpenses &&
-			!deepEqual(FIRESTORE_EXPENSES_NEW_DATA, FIRESTORE_EXPENSES_DATA);
-
-		if (!expensesChanged) return;
-
-		ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-	}
-}
-
-function setProtectedDataWithPIN(ops) {
-	const hasCurrentExpenses_PIN = objectExistsAndHasKeys(FIRESTORE_EXPENSES_DATA);
-	const hasNewProtectedExpenses = objectExistsAndHasKeys(FIRESTORE_EXPENSES_PROTECTED_NEW_DATA);
-
-	const currentHasViagens = hasCurrentViagens();
-	const hasNewProtectedViagens = objectExistsAndHasKeys(FIRESTORE_PROTECTED_NEW_DATA);
-
-	if (!getState()) {
-		setNewDocumentWithPin();
-	} else if (!PIN.current) {
-		addPinAndSet();
-	} else if (PIN.current !== PIN.new && PIN.new) {
-		setChangedPinDocument();
-	} else {
-		setSamePinDocument();
-	}
-
-	function setNewDocumentWithPin() {
-		if (hasNewProtectedExpenses) {
-			ops.set(
-				`expenses/protected/${PIN.new}/${DOCUMENT_ID}`,
-				FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-			);
-		}
-
-		if (hasNewProtectedViagens) {
-			ops.set(`trips/protected/${PIN.new}/${DOCUMENT_ID}`, FIRESTORE_PROTECTED_NEW_DATA);
-		}
-
-		ops.set(`protected/${DOCUMENT_ID}`, getNewPinObject());
-	}
-
-	function addPinAndSet() {
-		if (hasCurrentExpenses_PIN) {
-			ops.delete(`expenses/${DOCUMENT_ID}`);
-		}
-
-		if (hasNewProtectedExpenses) {
-			ops.set(
-				`expenses/protected/${PIN.new}/${DOCUMENT_ID}`,
-				FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-			);
-		}
-
-		if (hasNewProtectedViagens) {
-			ops.set(`trips/protected/${PIN.new}/${DOCUMENT_ID}`, FIRESTORE_PROTECTED_NEW_DATA);
-		}
-
-		ops.set(`protected/${DOCUMENT_ID}`, getNewPinObject());
-	}
-
-	function setChangedPinDocument() {
-		if (hasCurrentExpenses_PIN && hasNewProtectedExpenses) {
-			ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-			ops.delete(`expenses/protected/${PIN.current}/${DOCUMENT_ID}`);
-			ops.set(
-				`expenses/protected/${PIN.new}/${DOCUMENT_ID}`,
-				FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-			);
-		} else if (!hasCurrentExpenses_PIN && hasNewProtectedExpenses) {
-			ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-			ops.set(
-				`expenses/protected/${PIN.new}/${DOCUMENT_ID}`,
-				FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-			);
-		}
-
-		if (hasCurrentViagens && hasNewProtectedViagens) {
-			ops.delete(`trips/protected/${PIN.current}/${DOCUMENT_ID}`);
-			ops.set(`trips/protected/${PIN.new}/${DOCUMENT_ID}`, FIRESTORE_PROTECTED_NEW_DATA);
-		} else if (!hasCurrentViagens && hasNewProtectedViagens) {
-			ops.set(`trips/protected/${PIN.new}/${DOCUMENT_ID}`, FIRESTORE_PROTECTED_NEW_DATA);
-		}
-
-		ops.update(`protected/${DOCUMENT_ID}`, getNewPinObject());
-	}
-
-	function setSamePinDocument() {
-		// Only write expenses if they actually changed from what's in Firestore
-		const expensesChanged = hasNewProtectedExpenses &&
-			!deepEqual(FIRESTORE_EXPENSES_PROTECTED_NEW_DATA, FIRESTORE_EXPENSES_DATA);
-
-		if (expensesChanged) {
-			if (hasCurrentExpenses_PIN) {
-				ops.update(
-					`expenses/protected/${PIN.current}/${DOCUMENT_ID}`,
-					FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-				);
-			} else {
-				ops.set(`expenses/${DOCUMENT_ID}`, FIRESTORE_EXPENSES_NEW_DATA);
-				ops.set(
-					`expenses/protected/${PIN.current}/${DOCUMENT_ID}`,
-					FIRESTORE_EXPENSES_PROTECTED_NEW_DATA,
-				);
-			}
-		}
-
-		// Only write protected trip data if it changed
-		const viagensChanged = hasNewProtectedViagens &&
-			!deepEqual(FIRESTORE_PROTECTED_NEW_DATA, FIRESTORE_PROTECTED_DATA);
-
-		if (viagensChanged) {
-			if (hasCurrentViagens) {
-				ops.overwrite(
-					`trips/protected/${PIN.current}/${DOCUMENT_ID}`,
-					FIRESTORE_PROTECTED_NEW_DATA,
-				);
-			} else {
-				ops.set(
-					`trips/protected/${PIN.current}/${DOCUMENT_ID}`,
-					FIRESTORE_PROTECTED_NEW_DATA,
-				);
-			}
-		}
-
-		// Update the PIN lookup doc only when a new PIN object was actually
-		// produced (it can't differ in the same-PIN path, so skip empty writes).
-		// Use set (merge) so a missing lookup doc can't fail the batch.
-		const newPinObj = getNewPinObject();
-		if (newPinObj && Object.keys(newPinObj).length > 0) {
-			ops.set(`protected/${DOCUMENT_ID}`, newPinObj);
-		}
-	}
-}
-
-function hasCurrentViagens() {
-	return (
-		!!getState() &&
-		!isDataUnprotected() &&
-		((getState().transportation?.data ?? []).some((t) => t.reservation || t.link) ||
-			(getState().accommodations ?? []).some((h) => h.reservation || h.link))
+	saveAtPath(
+		protectedTripPath(currentPin), FIRESTORE_PROTECTED_DATA,
+		protectedTripPath(nextPin), FIRESTORE_PROTECTED_NEW_DATA,
 	);
+	saveAtPath(
+		expensePath(currentPin), FIRESTORE_EXPENSES_DATA,
+		expensePath(nextPin), nextPin ? FIRESTORE_EXPENSES_PROTECTED_NEW_DATA : FIRESTORE_EXPENSES_NEW_DATA,
+	);
+
+	const lookup = `protected/${DOCUMENT_ID}`;
+	if (nextPin && nextPin !== currentPin) {
+		ops.set(lookup, { pin: nextPin, sharing: FIRESTORE_NEW_DATA.sharing });
+	} else if (!nextPin && currentPin) {
+		ops.delete(lookup);
+	}
+
+	function saveAtPath(oldPath: string, original, newPath: string, updated) {
+		const hadData = Boolean(oldPath && original && Object.keys(original).length);
+		const hasData = Boolean(newPath && updated && Object.keys(updated).length);
+		const removeOld = hadData && (!hasData || oldPath !== newPath);
+		if (removeOld) {
+			ops.check(oldPath, (current) => deepEqual(current, original));
+			ops.delete(oldPath);
+		}
+		if (!hasData) return;
+		const { version: _oldVersion, ...oldFields } = original || {};
+		const { version: _newVersion, ...newFields } = updated;
+		if (oldPath !== newPath || !deepEqual(oldFields, newFields)) {
+			if (oldPath === newPath && hadData) {
+				ops.check(oldPath, (current) => deepEqual(current, original));
+			}
+			ops.overwrite(newPath, updated);
+		}
+	}
 }

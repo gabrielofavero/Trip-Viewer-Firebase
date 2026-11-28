@@ -424,17 +424,8 @@ export function innerItineraryConfirmAction(j, k, period) {
 		closeInnerItinerary(j);
 		return;
 	}
-	if (period && period != 'undefined') {
-		addInnerItinerary(j, k, period);
-	} else {
-		addInnerItinerary(j);
-	}
-
-	if (!getID('inner-itinerary')?.value) {
-		return;
-	}
-
-	closeMessage();
+	const saved = period && period !== 'undefined' ? addInnerItinerary(j, k, period) : addInnerItinerary(j);
+	if (saved) closeMessage();
 }
 
 // Save Inner Itinerary
@@ -448,10 +439,12 @@ function addInnerItinerary(j, k?, period?) {
 
 	if (!itinerary.value || !validateTravelersFieldset('inner-itinerary-travelers')) {
 		itinerary.reportValidity();
-	} else {
-		const innerItinerary = buildInnerItinerary(itinerary);
-		setInnerItinerary(innerItinerary, j, k, period);
+		return false;
 	}
+	const innerItinerary = buildInnerItinerary(itinerary);
+	setInnerItinerary(innerItinerary, j, k, period);
+	markStagedChanges();
+	return true;
 
 	function buildInnerItinerary(itinerary) {
 		let item = {
@@ -506,7 +499,10 @@ function addInnerItinerary(j, k?, period?) {
 			// Existing Inner Itinerary (Replacement)
 			const newJ = getMostRecentJ(j);
 			// The edited entry may have been fed by a transportation/accommodation.
-			transferAutoOwnership(day[period][k - 1], innerItinerary);
+			const original = day[period][k - 1];
+			const { auto: _auto, ...fields } = original;
+			innerItinerary = { ...fields, ...innerItinerary };
+			transferAutoOwnership(original, innerItinerary);
 			if (period == newPeriod && newJ == j) {
 				// Simple Replacement
 				day[period][k - 1] = innerItinerary;
@@ -552,6 +548,7 @@ export function deleteInnerItinerary(j, k, period) {
 		// A deleted entry must stay deleted: remember the transportation leg or
 		// accommodation side behind it, so nothing brings it back.
 		for (const autoKey of getAutoKeysForEntry(removed)) excludeAutoKey(autoKey);
+		markStagedChanges();
 		loadInnerItineraryHTML(j);
 		closeMessage();
 	}
@@ -1339,6 +1336,7 @@ export function afterDragInnerItinerary(evt) {
 		const targetItems = INNER_ITINERARY[key][turnoFinal] || (INNER_ITINERARY[key][turnoFinal] = []);
 		targetItems.splice(evt.newIndex, 0, element); // Last
 		LAST_OPENED_PERIOD[j] = turnoFinal;
+		markStagedChanges();
 
 		loadInnerItineraryHTML(j);
 	} catch (error) {
@@ -1347,3 +1345,4 @@ export function afterDragInnerItinerary(evt) {
 		console.warn('[itinerary] drag failed:', error);
 	}
 }
+import { markStagedChanges } from '../../../../../ui/fields.js';

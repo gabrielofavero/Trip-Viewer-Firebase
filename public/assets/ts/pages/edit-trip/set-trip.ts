@@ -6,12 +6,11 @@ import { setProtectedDataAndExpenses } from './categories/basic-data/set-protect
 import {
 	getState,
 	DOCUMENT_ID,
-	SUCCESSFUL_SAVE,
 	FIRESTORE_NEW_DATA,
 	setFirestoreNewData,
 } from '../../data/state.js';
 import { getChildIDs, getID, setRequired } from '../../utils/dom.js';
-import { formattedDateToDateObject } from '../../utils/dates.js';
+import { dateObjectToInputDate, dateObjectToKey, formattedDateToDateObject } from '../../utils/dates.js';
 import { getUID } from '../../data/firebase/auth.js';
 import { deleteUnusedImages } from '../../data/firebase/storage.js';
 import { translate } from '../../i18n/translation.js';
@@ -19,6 +18,7 @@ import { getGalleryObject } from './categories/gallery.js';
 import {
 	getItineraryArray,
 	clearItineraryDurationStash,
+	loadedItineraryDays,
 } from './categories/itinerary-module/itinerary-module.js';
 import { getExcludedAutoKeys } from './categories/itinerary-module/inner-itinerary/auto-excluded.js';
 import { getDestinationsArray } from './categories/destination.js';
@@ -34,8 +34,10 @@ import { getExpensesObject } from './categories/expenses.js';
 import { setDocument, addSetResponse } from '../../utils/set.js';
 import { IMAGE_UPLOAD_STATUS } from '../../data/firebase/storage.js';
 import { TRAVELERS } from '../../data/state.js';
-import { flushQueuedPeople } from '../../data/services/people.service.js';
+import { writeQueuedPeople } from '../../data/services/people.service.js';
 import { computeArrayDiff } from '../../utils/diff.js';
+import { publicTripChildren, publicTripData } from './edit-trip.js';
+import { readCustomizationImageData } from './categories/customization.js';
 
 export var FIRESTORE_PROTECTED_NEW_DATA = {};
 
@@ -51,21 +53,19 @@ export var FIRESTORE_TRANSPORTATION_NEW_DATA: { data: any[]; viewMode: string } 
 export var FIRESTORE_ITINERARY_NEW_DATA: any[] = [];
 
 async function buildTripObject() {
-	let fullTripObject: Record<string, any>;
+	const pin = getCurrentPreferencePIN();
+	const fullTripObject = await getTripObjectFull(pin === 'sensitive-only');
 
-	switch (getCurrentPreferencePIN()) {
+	switch (pin) {
 		case 'all-data':
-			setFirestoreNewData(await getUnprotectedTripObject());
-			fullTripObject = await getTripObjectFull(false);
-			FIRESTORE_PROTECTED_NEW_DATA = fullTripObject;
+			setFirestoreNewData(getUnprotectedTripObject(fullTripObject));
+			FIRESTORE_PROTECTED_NEW_DATA = { ...getState(), ...fullTripObject };
 			break;
 		case 'sensitive-only':
-			fullTripObject = await getTripObjectFull(true);
 			setFirestoreNewData(stripSubcollections(fullTripObject));
 			FIRESTORE_PROTECTED_NEW_DATA = getSensitiveTripObject();
 			break;
 		default:
-			fullTripObject = await getTripObjectFull(false);
 			setFirestoreNewData(stripSubcollections(fullTripObject));
 			FIRESTORE_PROTECTED_NEW_DATA = {};
 	}
@@ -82,34 +82,25 @@ async function buildTripObject() {
 /** Remove fields that now live in subcollections from the main document. */
 function stripSubcollections(tripObject: Record<string, any>): Record<string, any> {
 	const { accommodations, transportation, itinerary, ...rest } = tripObject;
+	// The readers prefer populated legacy embedded arrays. Retire them only in
+	// the same batch that writes their replacement subcollection documents.
+	if ('accommodations' in publicTripData) rest.accommodations = [];
+	if ('itinerary' in publicTripData) rest.itinerary = [];
+	if ('transportation' in publicTripData) rest.transportation = { data: [], viewMode: transportation.viewMode };
 	return rest;
 }
 
-async function getUnprotectedTripObject() {
+function getUnprotectedTripObject(full: Record<string, any>) {
 	return {
-		destinationRefs: await getDestinationsArray(),
-		sharing: await getSharingObject(),
-		colors: getColorsObject(),
-		end: getID('end').value ? formattedDateToDateObject(getID('end').value) : '',
+		...full,
 		gallery: {},
 		accommodations: [],
-		image: getImageObject(),
-		start: getID('start').value ? formattedDateToDateObject(getID('start').value) : '',
 		links: {},
 		modules: {},
-		currency: getID('currency').value,
 		itinerary: [],
 		travelers: [],
-		title: getID('title').value,
 		transportation: { data: [], viewMode: 'simple' },
-		version: {
-			lastUpdated: new Date().toISOString(),
-		},
-		visibility: getVisibilityObject(),
-		pin: getCurrentPreferencePIN(),
-		itineraryAutoExcluded: getExcludedAutoKeys(),
-		// Clear legacy template associations: applying a template is a snapshot.
-		templateId: '',
+		itineraryAutoExcluded: [],
 	};
 }
 
@@ -117,14 +108,11 @@ function getSensitiveTripObject() {
 	const accommodations = getProtectedAccommodationObject();
 	const transportation = getProtectedTransportationObject();
 
-	if (Object.keys(accommodations).length === 0 && Object.keys(transportation).length === 0) {
-		return {};
-	}
-
 	return {
 		accommodations: accommodations,
 		transportation: transportation,
 		pin: getCurrentPreferencePIN(),
+		sharing: FIRESTORE_NEW_DATA.sharing,
 	};
 }
 
@@ -133,19 +121,20 @@ async function getTripObjectFull(protectedReservationCodes = false) {
 		destinationRefs: await getDestinationsArray(),
 		sharing: await getSharingObject(),
 		colors: getColorsObject(),
-		end: getID('end').value ? formattedDateToDateObject(getID('end').value) : '',
+		end: getTripDate('end'),
 		gallery: getGalleryObject(),
 		accommodations: getAccommodationArray(protectedReservationCodes),
 		image: getImageObject(),
-		start: getID('start').value ? formattedDateToDateObject(getID('start').value) : '',
+		start: getTripDate('start'),
 		links: getLinksObject(),
 		modules: getModulesObject(),
 		currency: getID('currency').value,
-		itinerary: getItineraryArray(),
+		itinerary: buildItineraryDays(),
 		travelers: TRAVELERS,
 		title: getID('title').value,
 		transportation: getTransportationObject(protectedReservationCodes),
 		version: {
+			...getState().version,
 			lastUpdated: new Date().toISOString(),
 		},
 		visibility: getVisibilityObject(),
@@ -155,26 +144,34 @@ async function getTripObjectFull(protectedReservationCodes = false) {
 	};
 }
 
+function getTripDate(key: 'start' | 'end') {
+	const value = getID(key).value;
+	const original = getState()[key];
+	if (original && value === dateObjectToInputDate(original)) return original;
+	return value ? formattedDateToDateObject(value) : '';
+}
+
 async function buildExpensesObject() {
+	FIRESTORE_EXPENSES_NEW_DATA = {};
+	FIRESTORE_EXPENSES_PROTECTED_NEW_DATA = {};
 	switch (getCurrentPreferencePIN()) {
 		case 'all-data':
 		case 'sensitive-only':
 			FIRESTORE_EXPENSES_PROTECTED_NEW_DATA = await getExpensesObject();
-			FIRESTORE_EXPENSES_NEW_DATA = {};
 			break;
 		default:
 			FIRESTORE_EXPENSES_NEW_DATA = await getExpensesObject(false);
-			FIRESTORE_PROTECTED_NEW_DATA = {};
 	}
 }
 
 function getModulesObject() {
 	return {
+		...getState().modules,
 		accommodations: getID('accommodations-enabled').checked,
 		destinations: getID('destinations-enabled').checked,
 		expenses: getID('expenses-enabled').checked,
 		itinerary: getID('itinerary-enabled').checked,
-		summary: true,
+		summary: getState().modules?.summary ?? true,
 		transportation: getID('transportation-enabled').checked,
 		gallery: getID('gallery-enabled').checked,
 	};
@@ -182,6 +179,7 @@ function getModulesObject() {
 
 function getColorsObject() {
 	return {
+		...getState().colors,
 		active: getID('colors-enabled').checked,
 		light: getID('light-color').value,
 		dark: getID('dark-color').value,
@@ -191,23 +189,26 @@ function getColorsObject() {
 export async function getSharingObject() {
 	return {
 		active: true,
-		owner:
-			getState() && Object.keys(getState()).length > 0 ? getState().sharing.owner : await getUID(),
 		editors: [],
+		...getState().sharing,
+		owner: getState().sharing?.owner || publicTripData.sharing?.owner || (await getUID()),
 	};
 }
 
 function getImageObject() {
+	const image = getState().image;
 	return {
+		...image,
 		active: getID('images-enabled').checked,
-		background: getID('link-background').value || '',
-		light: getID('link-logo-light').value || '',
-		dark: getID('link-logo-dark').value || '',
+		background: readCustomizationImageData('link-background', image?.background),
+		light: readCustomizationImageData('link-logo-light', image?.light),
+		dark: readCustomizationImageData('link-logo-dark', image?.dark),
 	};
 }
 
 function getLinksObject() {
 	return {
+		...getState().links,
 		active: getID('links-enabled').checked,
 		attachments: getID('link-attachments').value || '',
 		drive: getID('link-drive').value || '',
@@ -286,6 +287,24 @@ function buildDayId(day: Record<string, any>, index: number): string {
 	return `day-${index + 1}`;
 }
 
+function buildItineraryDays() {
+	const unused = new Set(getState().itinerary || []);
+	for (const day of loadedItineraryDays.values()) unused.delete(day);
+
+	const days = getItineraryArray().map((day, index) => {
+		const key = dateObjectToKey(day.date);
+		const original = loadedItineraryDays.get(key);
+		return { ...original, ...day, id: original?.id || buildDayId(day, index) };
+	});
+	// Keep legacy days that the form could not represent, including duplicate
+	// and out-of-range dates. Only days actually shown in the editor can be removed.
+	for (const day of unused as Set<Record<string, any>>) {
+		const id = day.id || buildDayId(day, days.length);
+		if (!days.some((item) => item.id === id)) days.push({ ...day, id } as (typeof days)[number]);
+	}
+	return days;
+}
+
 /** Write accommodations, transportation, and itinerary to subcollections.
  *  Uses computeArrayDiff to only write items that actually changed,
  *  avoiding unnecessary Firestore writes. */
@@ -293,14 +312,13 @@ function writeTripSubcollections(ops: any) {
 	const tripId = DOCUMENT_ID;
 	if (!tripId) return;
 
-	const originalState = getState();
+	const protectAll = FIRESTORE_NEW_DATA.pin === 'all-data';
 
 	// ── Accommodations ──────────────────────────────────────
-	const originalAccommodations = originalState?.accommodations || [];
-	const accDiff = computeArrayDiff(originalAccommodations, FIRESTORE_ACCOMMODATIONS_NEW_DATA);
+	const accDiff = computeArrayDiff(publicTripChildren.accommodations, protectAll ? [] : FIRESTORE_ACCOMMODATIONS_NEW_DATA);
 	for (const acc of accDiff.toSet) {
 		if (acc.id) {
-			ops.set(`trips/${tripId}/accommodations/${acc.id}`, acc);
+			ops.overwrite(`trips/${tripId}/accommodations/${acc.id}`, acc);
 		}
 	}
 	for (const id of accDiff.toDelete) {
@@ -308,12 +326,11 @@ function writeTripSubcollections(ops: any) {
 	}
 
 	// ── Transportation ──────────────────────────────────────
-	const originalLegs = originalState?.transportation?.data || [];
 	const { data: newLegs, viewMode } = FIRESTORE_TRANSPORTATION_NEW_DATA;
-	const legsDiff = computeArrayDiff(originalLegs, Array.isArray(newLegs) ? newLegs : []);
+	const legsDiff = computeArrayDiff(publicTripChildren.transportation.legs, protectAll ? [] : newLegs);
 	for (const leg of legsDiff.toSet) {
 		if (leg.id) {
-			ops.set(`trips/${tripId}/transportation/${leg.id}`, leg);
+			ops.overwrite(`trips/${tripId}/transportation/${leg.id}`, leg);
 		}
 	}
 	for (const id of legsDiff.toDelete) {
@@ -321,25 +338,21 @@ function writeTripSubcollections(ops: any) {
 	}
 
 	// Only write _settings if viewMode changed
-	const originalViewMode = originalState?.transportation?.viewMode;
-	if (!originalViewMode || originalViewMode !== (viewMode || 'simple')) {
+	const originalViewMode = publicTripChildren.transportation.settings?.viewMode;
+	if (protectAll) {
+		if (publicTripData.pin !== 'all-data' || publicTripChildren.transportation.legs.length) {
+			ops.delete(`trips/${tripId}/transportation/_settings`);
+		}
+	} else if (!originalViewMode || originalViewMode !== (viewMode || 'simple')) {
 		ops.set(`trips/${tripId}/transportation/_settings`, { viewMode: viewMode || 'simple' });
 	}
 
 	// ── Itinerary ───────────────────────────────────────────
-	const originalItinerary = originalState?.itinerary || [];
-	// Form-built days don't carry an `id` — assign a stable date-based ID first
-	// so computeArrayDiff can match existing subcollection docs instead of
-	// queueing a set AND a delete for the same document.
-	const newItinerary = FIRESTORE_ITINERARY_NEW_DATA.map((day, index) => ({
-		...day,
-		id: day.id || buildDayId(day, index),
-	}));
-	const itineraryDiff = computeArrayDiff(originalItinerary, newItinerary);
+	const itineraryDiff = computeArrayDiff(publicTripChildren.itinerary, protectAll ? [] : FIRESTORE_ITINERARY_NEW_DATA);
 	for (const day of itineraryDiff.toSet) {
 		const dayId = day.id;
 		const { id: _removed, ...dayData } = day;
-		ops.set(`trips/${tripId}/itinerary/${dayId}`, dayData);
+		ops.overwrite(`trips/${tripId}/itinerary/${dayId}`, dayData);
 	}
 	for (const id of itineraryDiff.toDelete) {
 		ops.delete(`trips/${tripId}/itinerary/${id}`);
@@ -357,18 +370,13 @@ export async function setTripData() {
 	const type = 'trips';
 	const checks = [validatePinField];
 	const dataBuildingFunctions = [buildTripObject, buildExpensesObject];
-	const batchFunctions = [setProtectedDataAndExpenses, writeTripSubcollections];
+	const batchFunctions = [setProtectedDataAndExpenses, writeTripSubcollections, writeQueuedPeople];
 
-	await setDocument({ type, checks, dataBuildingFunctions, batchFunctions });
+	const saved = await setDocument({ type, checks, dataBuildingFunctions, batchFunctions, originalData: publicTripData });
 
 	// A successful save is the point of no return for trip-duration edits:
 	// parked (removed) itinerary days are now gone for good, so drop the stash.
-	if (SUCCESSFUL_SAVE) {
+	if (saved) {
 		clearItineraryDurationStash();
-		// People created from the travelers wheel with "save for future trips"
-		// checked become part of the account's registry now that the trip exists.
-		if (!(await flushQueuedPeople())) {
-			console.warn('[people] Could not register the new people for future trips.');
-		}
 	}
 }

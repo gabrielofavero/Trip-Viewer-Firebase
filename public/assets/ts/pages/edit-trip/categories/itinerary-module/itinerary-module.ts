@@ -9,12 +9,13 @@ import {
 } from '../../../../utils/dates.js';
 import {
 	getAndDestinationTitle,
+	cloneObject,
 	getChildIDs,
 	getID,
 	getIDs,
 	getReadableArray,
 } from '../../../../utils/dom.js';
-import { addValueToSelectIfExists, getAllValuesFromSelect } from '../../../../ui/fields.js';
+import { addValueToSelectIfExists, getAllValuesFromSelect, markStagedChanges } from '../../../../ui/fields.js';
 import { initializeSortableForGroup } from '../../../../ui/sortable.js';
 import { translate } from '../../../../i18n/translation.js';
 import {
@@ -22,7 +23,7 @@ import {
 	getDestinationsFromCards,
 	ACTIVE_DESTINATIONS,
 } from '../destination.js';
-import { DESTINATIONS, DOCUMENT_ID } from '../../../../data/state.js';
+import { DESTINATIONS, DOCUMENT_ID, getState } from '../../../../data/state.js';
 import {
 	INNER_ITINERARY,
 	afterDragInnerItinerary,
@@ -36,6 +37,7 @@ import { updateActiveDestinationsCardsHTML } from '../destination.js';
 import { DATAS, loadItinerarySchedule } from '../../new-trip.js';
 
 export var FIRESTORE_ITINERARY_DATA = {};
+export const loadedItineraryDays = new Map<string, Record<string, any>>();
 export function setItineraryData(val) {
 	FIRESTORE_ITINERARY_DATA = val;
 }
@@ -44,8 +46,11 @@ export function getItineraryArray() {
 	let result = [];
 
 	for (let j = 1; j <= DATAS.length; j++) {
+		const key = jsDateToKey(DATAS[j - 1]);
+		const original = loadedItineraryDays.get(key);
 		const innerResult = {
-			date: convertToDateObject(DATAS[j - 1]),
+			date: original?.date && dateObjectToKey(original.date) === key
+				? original.date : convertToDateObject(DATAS[j - 1]),
 			destinationIds: [],
 			title: {
 				value: '',
@@ -59,6 +64,16 @@ export function getItineraryArray() {
 		};
 
 		innerResult.destinationIds = getDestinationsFromCards('itinerary', j);
+		const loadedRefs = original?.destinationIds || [];
+		const idOf = (ref) => typeof ref === 'string' ? ref : ref?.id || ref?.destinationId;
+		const newRefs = new Map(innerResult.destinationIds.map((ref) => [idOf(ref), ref]));
+		const selectableIds = new Set(DESTINATIONS.map((dest) => dest.id));
+		innerResult.destinationIds = [];
+		for (const ref of loadedRefs) {
+			const id = idOf(ref);
+			if (newRefs.delete(id) || !selectableIds.has(id)) innerResult.destinationIds.push(ref);
+		}
+		innerResult.destinationIds.push(...newRefs.values());
 
 		const tituloSelectValue = getID(`itinerary-inner-title-select-${j}`).value;
 		if (tituloSelectValue == 'other') {
@@ -80,8 +95,8 @@ export function getItineraryArray() {
 				tituloSelectValue,
 			) || DESTINATIONS.map((d) => d.id).includes(tituloSelectValue);
 
-		if (DATAS[j - 1] && DATAS[j - 1] && INNER_ITINERARY[jsDateToKey(DATAS[j - 1])]) {
-			const periods = INNER_ITINERARY[jsDateToKey(DATAS[j - 1])];
+		if (INNER_ITINERARY[key]) {
+			const periods = INNER_ITINERARY[key];
 			innerResult.earlyMorning = periods.earlyMorning;
 			innerResult.morning = periods.morning;
 			innerResult.afternoon = periods.afternoon;
@@ -108,7 +123,7 @@ export function applyLoadedItineraryData(j, data) {
 	const destinationIdsObject = data.destinationIds;
 	let destinationIds = [];
 	if (destinationIdsObject && destinationIdsObject.length > 0) {
-		destinationIds = destinationIdsObject.map((dest) => dest.destinationId || dest.id);
+		destinationIds = destinationIdsObject.map((dest) => typeof dest === 'string' ? dest : dest.destinationId || dest.id);
 		addValuesForActiveDestinationsCards('itinerary', j, destinationIds);
 	}
 
@@ -117,10 +132,11 @@ export function applyLoadedItineraryData(j, data) {
 	let title = data.title?.value ?? data.title;
 	if (title) {
 		const selectValues = getAllValuesFromSelect(getID(`itinerary-inner-title-select-${j}`));
-		if (destinationIds && destinationIds.includes(title)) {
+		const customTitle = typeof data.title === 'object' && data.title.translate === false && data.title.showDestinations === false;
+		if (!customTitle && selectValues.includes(title) && destinationIds.includes(title)) {
 			getID(`itinerary-inner-title-select-${j}`).value = title;
 			getID(`itinerary-inner-title-${j}`).style.display = 'none';
-		} else if (title.toLowerCase() == 'other' || !selectValues.includes(title)) {
+		} else if (customTitle || title.toLowerCase() == 'other' || !selectValues.includes(title)) {
 			getID(`itinerary-inner-title-select-${j}`).value = 'other';
 			getID(`itinerary-inner-title-${j}`).style.display = 'block';
 			getID(`itinerary-inner-title-${j}`).value = title;
@@ -130,12 +146,12 @@ export function applyLoadedItineraryData(j, data) {
 		}
 	}
 
-	INNER_ITINERARY[key] = {
+	INNER_ITINERARY[key] = cloneObject({
 		earlyMorning: data.earlyMorning || [],
 		morning: data.morning || [],
 		afternoon: data.afternoon || [],
 		night: data.night || [],
-	};
+	});
 
 	updateItineraryTitle(j);
 	loadInnerItineraryHTML(j);
@@ -381,6 +397,12 @@ export function adaptItineraryToDuration(): void {
 			// A date removed earlier in this session is coming back → restore it.
 			toRestore[key] = stash[key];
 			delete stash[key];
+		} else if (!loadedItineraryDays.has(key)) {
+			const original = getState().itinerary?.find((day) => day.date && dateObjectToKey(day.date) === key);
+			if (original) {
+				loadedItineraryDays.set(key, original);
+				toRestore[key] = original;
+			}
 		}
 	}
 	for (const key of previousDates) {
@@ -415,6 +437,7 @@ export function loadItineraryListeners(j) {
 	if (!container) return;
 	for (const card of container.querySelectorAll('.destination-card')) {
 		card.addEventListener('click', () => {
+			markStagedChanges();
 			card.classList.toggle('selected');
 			if (card.classList.contains('selected')) {
 				container.prepend(card);

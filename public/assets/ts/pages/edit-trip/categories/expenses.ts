@@ -8,7 +8,7 @@ import {
 	MESSAGE_PROPERTIES,
 	registerActions,
 } from '../../../utils/messages.js';
-import { getFieldValueOrNotify } from '../../../ui/fields.js';
+import { getFieldValueOrNotify, markStagedChanges } from '../../../ui/fields.js';
 import { getTravelersObject } from './travelers.js';
 import { TRAVELERS } from '../../../data/state.js';
 import { getTravelerName } from './travelers.js';
@@ -32,8 +32,11 @@ var INNER_EXPENSES = {
 var LAST_INNER_EXPENSE_TYPE = '';
 
 export function loadExpenses(data = FIRESTORE_EXPENSES_DATA) {
-	pushExpense('preTrip', data);
-	pushExpense('duringTrip', data);
+	INNER_EXPENSES.preTrip = [];
+	INNER_EXPENSES.duringTrip = [];
+	const expenses = cloneObject(data || {});
+	pushExpense('preTrip', expenses);
+	pushExpense('duringTrip', expenses);
 	loadExpensesHTML();
 }
 
@@ -41,17 +44,19 @@ export async function getExpensesObject(_protectedOnly?) {
 	const duringTrip = getExpenses('duringTrip');
 	const preTrip = getExpenses('preTrip');
 
-	if (duringTrip.length === 0 && preTrip.length === 0) {
+	if (!Object.keys(FIRESTORE_EXPENSES_DATA || {}).length && duringTrip.length === 0 && preTrip.length === 0) {
 		return {};
 	}
 
 	return {
+		...FIRESTORE_EXPENSES_DATA,
 		sharing: await getSharingObject(),
 		duringTrip: duringTrip,
 		preTrip: preTrip,
 		currency: getID('currency').value,
 		travelers: getTravelersObject(),
 		version: {
+			...FIRESTORE_EXPENSES_DATA?.version,
 			lastUpdated: new Date().toISOString(),
 		},
 	};
@@ -588,7 +593,7 @@ function initExpenseCurrencySelect() {
 
 export function saveInnerExpense(category, type, index = -1) {
 	const price = getFieldValueOrNotify('expense-price');
-	const newExpense = {
+	let newExpense = {
 		name: getFieldValueOrNotify('expense-name'),
 		type:
 			getID('expense-type-select').value === 'custom'
@@ -597,15 +602,17 @@ export function saveInnerExpense(category, type, index = -1) {
 		person: getID('expense-person').value || '',
 		people: getCheckedExpensePeople(),
 		currency: getFieldValueOrNotify('expense-currency'),
-		price: price ? parseFloat(parseFloat(price).toFixed(2)) : null,
+		price: price === null ? null : Number(price),
 		link: getID('expense-link')?.value?.trim() || '',
 	};
 
-	if (!newExpense.name || !newExpense.type || !newExpense.currency || !newExpense.price) return;
+	if (!newExpense.name || !newExpense.type || !newExpense.currency || !Number.isFinite(newExpense.price)) return;
 
 	LAST_INNER_EXPENSE_TYPE = newExpense.type;
 
 	if (type && index >= 0) {
+		const original = INNER_EXPENSES[category].find((typeObj) => typeObj.type === type).expenses[index];
+		newExpense = { ...original, ...newExpense };
 		if (type == newExpense.type) {
 			INNER_EXPENSES[category].find((typeObj) => typeObj.type === type).expenses[index] =
 				newExpense;
@@ -635,6 +642,7 @@ export function saveInnerExpense(category, type, index = -1) {
 		}
 	}
 	updateInnerExpenses();
+	markStagedChanges();
 	loadExpensesHTML();
 	closeMessage();
 }
@@ -659,6 +667,7 @@ export function deleteInnerExpense(category, type, index) {
 	if (typeObj.expenses.length === 0) {
 		INNER_EXPENSES[category] = INNER_EXPENSES[category].filter((entry) => entry !== typeObj);
 	}
+	markStagedChanges();
 	loadExpensesHTML();
 	closeMessage();
 }
@@ -711,6 +720,7 @@ function afterDragInnerExpense(evt) {
 		}
 	}
 
+	markStagedChanges();
 	loadExpensesHTML();
 }
 

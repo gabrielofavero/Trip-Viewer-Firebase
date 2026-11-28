@@ -35,8 +35,8 @@ export function convertFromDateObject(dateObject) {
 			dateObject.year,
 			dateObject.month - 1,
 			dateObject.day,
-			dateObject.hour,
-			dateObject.minute,
+			dateObject.hour ?? 0,
+			dateObject.minute ?? 0,
 			dateObject.second ?? 0,
 		),
 	);
@@ -77,8 +77,8 @@ export function formattedDateToDate(formattedDate, time?) {
 		return new Date(Date.UTC(y, m - 1, d));
 	}
 
-	const [hh, mm] = time.split(':').map(Number);
-	return new Date(Date.UTC(y, m - 1, d, hh, mm));
+	const [hh, mm, ss = 0] = time.split(':').map(Number);
+	return new Date(Date.UTC(y, m - 1, d, hh, mm, ss));
 }
 
 export function formattedDateToDateObject(formattedDate, time?) {
@@ -281,10 +281,12 @@ export function getTimeString(hours, minutes, localize = false) {
 	return `${hours}:${minutes} ${period}`.trim();
 }
 
-export function getTimeStringFromDate(date, localize = false) {
+export function getTimeStringFromDate(date, localize = false, includeSeconds = false) {
 	let hours = date.getUTCHours();
 	let minutes = date.getUTCMinutes();
-	return getTimeString(hours, minutes, localize);
+	const time = getTimeString(hours, minutes, localize);
+	const seconds = date.getUTCSeconds();
+	return !localize && includeSeconds && seconds ? `${time}:${String(seconds).padStart(2, '0')}` : time;
 }
 
 export function getTimeStringFromDateObj(dateObj, localize = false) {

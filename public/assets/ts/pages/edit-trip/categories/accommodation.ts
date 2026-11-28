@@ -16,6 +16,7 @@ import { translate } from '../../../i18n/translation.js';
 import { renderImageSlotCarousel } from '../../../ui/image-slot-picker.js';
 import type { ImageSlot } from '../../../ui/image-slot-picker.js';
 import { addAccommodations } from '../new-trip.js';
+import { getState } from '../../../data/state.js';
 import { syncAccommodationItinerary } from './itinerary-module/inner-itinerary/auto-populate.js';
 
 export var ACCOMMODATION_IMAGES: Record<number, ImageSlot[]> = {};
@@ -24,21 +25,20 @@ export function getAccommodationArray(protectedReservationCodes = false) {
 	let result = [];
 	for (const id of getChildIDs('accommodations-box')) {
 		const j = getJ(id);
+		const accommodationId = getOrCreateCategoryID('accommodations', j);
+		const saved = getState().accommodations?.find((item) => item.id === accommodationId);
 		result.push({
+			...saved,
+			order: result.length,
 			breakfast: getID(`accommodations-breakfast-${j}`).checked,
 			dates: {
-				checkIn: formattedDateToDateObject(
-					getID(`check-in-${j}`).value,
-					getID(`check-in-time-${j}`).value,
-				),
-				checkOut: formattedDateToDateObject(
-					getID(`check-out-${j}`).value,
-					getID(`check-out-time-${j}`).value,
-				),
+				...saved?.dates,
+				checkIn: readAccommodationCheck('in', j, saved?.dates?.checkIn),
+				checkOut: readAccommodationCheck('out', j, saved?.dates?.checkOut),
 			},
 			description: getID(`accommodations-description-${j}`).value,
 			address: getID(`accommodations-address-${j}`).value,
-			id: getOrCreateCategoryID('accommodations', j),
+			id: accommodationId,
 			images: getAccommodationImages(j),
 			reservation: protectedReservationCodes ? '' : getID(`reservation-accommodations-${j}`).value,
 			link: protectedReservationCodes ? '' : getID(`reservation-accommodations-link-${j}`).value,
@@ -47,6 +47,20 @@ export function getAccommodationArray(protectedReservationCodes = false) {
 		});
 	}
 	return result;
+}
+
+function readAccommodationCheck(side: 'in' | 'out', j: number, saved) {
+	const date = getID(`check-${side}-${j}`).value;
+	const time = getID(`check-${side}-time-${j}`).value;
+	if (saved) {
+		const originalDate = convertFromDateObject(saved);
+		const originalTime = saved.hour != null ? getTimeStringFromDate(originalDate, false, true) : '';
+		if (date === getDateString(originalDate, 'yyyy-mm-dd') && time === originalTime) return saved;
+	}
+	const result = formattedDateToDateObject(date, time);
+	if (time) return result;
+	const { year, month, day } = result;
+	return { year, month, day };
 }
 
 export function getProtectedAccommodationObject() {
@@ -77,11 +91,11 @@ export function loadCheckOut(accommodation, j) {
 }
 
 function loadAccommodationCheck(chave, checkTipo, accommodation, j) {
-	const data = convertFromDateObject(accommodation.dates[chave]);
-	if (data) {
-		getID(`check-${checkTipo}-${j}`).value = getDateString(data, 'yyyy-mm-dd');
-		getID(`check-${checkTipo}-time-${j}`).value = getTimeStringFromDate(data);
-	}
+	const stored = accommodation.dates?.[chave];
+	const data = stored && convertFromDateObject(stored);
+	const valid = data && Number.isFinite(data.getTime());
+	getID(`check-${checkTipo}-${j}`).value = valid ? getDateString(data, 'yyyy-mm-dd') : '';
+	getID(`check-${checkTipo}-time-${j}`).value = valid && stored.hour != null ? getTimeStringFromDate(data, false, true) : '';
 }
 
 // Listener

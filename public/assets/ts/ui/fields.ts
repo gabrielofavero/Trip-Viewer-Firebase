@@ -8,6 +8,7 @@ let ORIGINAL_STATE = new Map();
 // True when a form module stages changes outside of tracked DOM fields
 // (e.g. image editors that serialize into JS state before save).
 let STAGED_CHANGES = false;
+let stagedRevision = 0;
 
 // Detect Changes
 export function snapshotFormState(root = document) {
@@ -83,6 +84,11 @@ export function hasUnsavedChanges(root = document) {
 // Staged changes made outside of tracked DOM fields (e.g. image editors).
 export function markStagedChanges(): void {
 	STAGED_CHANGES = true;
+	stagedRevision++;
+}
+
+export function getStagedRevision(): number {
+	return stagedRevision;
 }
 
 export function hasStagedChanges(): boolean {

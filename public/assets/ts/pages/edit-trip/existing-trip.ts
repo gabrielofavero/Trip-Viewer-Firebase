@@ -42,6 +42,7 @@ import {
 	applyLoadedItineraryData,
 	getItineraryArray,
 	clearItineraryDurationStash,
+	loadedItineraryDays,
 } from './categories/itinerary-module/itinerary-module.js';
 import { autoPopulateItineraryFromTrip } from './categories/itinerary-module/inner-itinerary/auto-populate.js';
 import { loadExcludedAutoKeys } from './categories/itinerary-module/inner-itinerary/auto-excluded.js';
@@ -58,8 +59,7 @@ import {
 } from '../../utils/dates.js';
 import { validateTravelersObject } from '../../models/traveler.model.js';
 import { applyPeopleToTravelers } from '../../data/services/people.service.js';
-import { haveErrorFromGetRequest, get } from '../../data/firebase/database.js';
-import { ERROR_FROM_GET_REQUEST } from '../../data/state.js';
+import { get } from '../../data/firebase/database.js';
 import { getHTMLpage, setPageName } from '../../app/main.js';
 
 export async function loadTripData() {
@@ -82,13 +82,18 @@ export async function loadTripData() {
 
 function loadBasicTripData() {
 	getID('title').value = getState().title;
-	getID('currency').value = getState().currency;
+	const currency = getState().currency;
+	const currencySelect = getID<HTMLSelectElement>('currency');
+	if (currency && !getOptionsFromSelect('currency').includes(currency)) {
+		currencySelect.add(new Option(currency, currency));
+	}
+	currencySelect.value = currency || '';
 
-	const start = convertFromDateObject(getState().start);
-	const end = convertFromDateObject(getState().end);
+	const start = getState().start && convertFromDateObject(getState().start);
+	const end = getState().end && convertFromDateObject(getState().end);
 
-	getID('start').value = getDateString(start, 'yyyy-mm-dd');
-	getID('end').value = getDateString(end, 'yyyy-mm-dd');
+	getID('start').value = start && Number.isFinite(start.getTime()) ? getDateString(start, 'yyyy-mm-dd') : '';
+	getID('end').value = end && Number.isFinite(end.getTime()) ? getDateString(end, 'yyyy-mm-dd') : '';
 
 	// Refresh registered names/photos from the people registry before the
 	// travelers UI renders (also strips photos from unregistered people).
@@ -102,34 +107,30 @@ function loadBasicTripData() {
 
 export function loadCustomizationData(state?) {
 	// Images
-	const background = getState().image.background;
-	const logoLight = getState().image.light;
-	const logoDark = getState().image.dark;
+	const image = getState().image || {};
+	const colors = getState().colors || {};
+	const links = getState().links || {};
 
-	if (getState().image.active === true) {
-		getID('images-enabled').checked = true;
-		getID('images-enabled-content').style.display = 'block';
-	}
+	getID('images-enabled').checked = image.active === true;
+	getID('images-enabled-content').style.display = image.active === true ? 'block' : 'none';
 
-	loadCustomizationImageData(background, 'link-background');
-	loadCustomizationImageData(logoLight, 'link-logo-light');
-	loadCustomizationImageData(logoDark, 'link-logo-dark');
+	loadCustomizationImageData(image.background, 'link-background');
+	loadCustomizationImageData(image.light, 'link-logo-light');
+	loadCustomizationImageData(image.dark, 'link-logo-dark');
 
 	// Cores
 	const lightColor = getID('light-color');
 	const darkColor = getID('dark-color');
 
-	if (getState().colors.active === true) {
-		getID('colors-enabled').checked = true;
-		lightColor.value = getState().colors.light;
-		darkColor.value = getState().colors.dark;
-		setCurrentLight(getState().colors.light);
-		getID('colors-enabled-content').style.display = 'block';
-	}
+	if (colors.light) lightColor.value = colors.light;
+	if (colors.dark) darkColor.value = colors.dark;
+	setCurrentLight(lightColor.value);
+	getID('colors-enabled').checked = colors.active === true;
+	getID('colors-enabled-content').style.display = colors.active === true ? 'block' : 'none';
 
 	// Visibility (theme mode)
 	const visibility = getState().visibility;
-	if (visibility) {
+	if (visibility && getID('theme-enabled')) {
 		const isLightOnly = visibility.light && !visibility.dark;
 		const isDarkOnly = !visibility.light && visibility.dark;
 		const isForced = isLightOnly || isDarkOnly;
@@ -146,14 +147,11 @@ export function loadCustomizationData(state?) {
 	}
 
 	// Custom Links
-	getID('links-enabled').checked = getState().links.active;
-	getID('link-attachments').value = getState().links.attachments;
-	getID('link-drive').value = getState().links.drive;
-	getID('link-maps').value = getState().links.maps;
-	getID('link-pdf').value = getState().links.pdf;
-	getID('link-ppt').value = getState().links.ppt;
-	getID('link-sheet').value = getState().links.sheet;
-	getID('link-vaccine').value = getState().links.vaccine;
+	getID('links-enabled').checked = links.active === true;
+	getID('links-enabled-content').style.display = links.active === true ? 'block' : 'none';
+	for (const key of ['attachments', 'drive', 'maps', 'pdf', 'ppt', 'sheet', 'vaccine']) {
+		getID(`link-${key}`).value = links[key] ?? '';
+	}
 }
 
 async function loadExpensesData() {
@@ -166,12 +164,7 @@ async function loadExpensesData() {
 		? `expenses/protected/${PIN.current}/${DOCUMENT_ID}`
 		: `expenses/${DOCUMENT_ID}`;
 
-	setExpensesData(await get(getPath, true, true));
-
-	if (haveErrorFromGetRequest()) {
-		displayError(ERROR_FROM_GET_REQUEST);
-		return;
-	}
+	setExpensesData(await get(getPath, false, true));
 
 	loadExpenses();
 }
@@ -193,7 +186,7 @@ async function loadTransportationData() {
 				: rawViewMode === 'people'
 					? 'people-view'
 					: rawViewMode;
-	getID(viewModeId).checked = true;
+	(getID(viewModeId) || getID('simple-view')).checked = true;
 
 	for (let j = 1; j <= getState().transportation.data.length; j++) {
 		addTransportation();
@@ -213,21 +206,16 @@ async function loadTransportationData() {
 			buildTransportationPersonSelect(`transportation-person-select-${j}`, person);
 		}
 
-		const departure = convertFromDateObject(transport.dates.departure);
-		const arrival = convertFromDateObject(transport.dates.arrival);
-
-		if (departure) {
-			getID(`departure-time-${j}`).value = getTimeStringFromDate(departure);
-		}
-
-		if (arrival) {
-			getID(`arrival-time-${j}`).value = getTimeStringFromDate(arrival);
-		}
-
-		const picker = getTransportationPicker(j);
-		if (picker && departure && arrival) {
-			picker.setRange(getDateString(departure, 'yyyy-mm-dd'), getDateString(arrival, 'yyyy-mm-dd'));
-		}
+		const loadDate = (key, timeInput) => {
+			const stored = transport.dates?.[key];
+			const date = stored && convertFromDateObject(stored);
+			const valid = date && Number.isFinite(date.getTime());
+			getID(`${timeInput}-${j}`).value = valid ? getTimeStringFromDate(date, false, true) : '';
+			return valid ? getDateString(date, 'yyyy-mm-dd') : '';
+		};
+		const departure = loadDate('departure', 'departure-time');
+		const arrival = loadDate('arrival', 'arrival-time');
+		getTransportationPicker(j)?.setRange(departure, arrival, false);
 
 		getID(`transportation-type-${j}`).value = transport.type;
 		const company = transport.company;
@@ -243,11 +231,11 @@ async function loadTransportationData() {
 		}
 
 		getID(`transportation-id-${j}`).value = transport.id;
-		getID(`transportation-duration-other-${j}`).value = transport.duration;
-		getID(`reservation-transportation-${j}`).value = transport.reservation;
-		getID(`departure-point-${j}`).value = transport.points.origin;
-		getID(`arrival-point-${j}`).value = transport.points.destination;
-		getID(`transportation-link-${j}`).value = transport.link;
+		getID(`transportation-duration-other-${j}`).value = transport.duration ?? '';
+		getID(`reservation-transportation-${j}`).value = transport.reservation ?? '';
+		getID(`departure-point-${j}`).value = transport.points?.origin ?? '';
+		getID(`arrival-point-${j}`).value = transport.points?.destination ?? '';
+		getID(`transportation-link-${j}`).value = transport.link ?? '';
 
 		updateTransportationTitle(j);
 	}
@@ -262,25 +250,26 @@ function loadAccommodationData() {
 	}
 
 	for (let j = 1; j <= getState().accommodations.length; j++) {
-		addAccommodations();
+		const picker = addAccommodations(false);
 		const accommodation = getState().accommodations[j - 1];
 		// The saved state is the diff baseline. Editing photos must never mutate it.
 		ACCOMMODATION_IMAGES[j] = cloneObject(accommodation.images || []);
 
 		getID(`accommodations-id-${j}`).value = accommodation.id;
 		getID(`accommodations-breakfast-${j}`).checked = accommodation.breakfast;
-		getID(`accommodations-name-${j}`).value = accommodation.name;
+		getID(`accommodations-name-${j}`).value = accommodation.name ?? '';
 		getID(`accommodations-title-${j}`).innerText =
 			accommodation.name || getID(`accommodations-title-${j}`).innerText;
-		getID(`accommodations-address-${j}`).value = accommodation.address;
-		getID(`accommodations-description-${j}`).value = accommodation.description;
+		getID(`accommodations-address-${j}`).value = accommodation.address ?? '';
+		getID(`accommodations-description-${j}`).value = accommodation.description ?? '';
 		getID(`accommodations-payment-status-${j}`).value = accommodation.paymentStatus || '';
 		getID(`reservation-accommodations-${j}`).value = accommodation.reservation || '';
-		getID(`reservation-accommodations-link-${j}`).value = accommodation.link;
+		getID(`reservation-accommodations-link-${j}`).value = accommodation.link ?? '';
 
 		renderAccommodationImageCarousel(j);
 		loadCheckIn(accommodation, j);
 		loadCheckOut(accommodation, j);
+		picker.setRange(getID(`check-in-${j}`).value, getID(`check-out-${j}`).value, false);
 	}
 }
 
@@ -367,6 +356,7 @@ function getStoredDayKey(day) {
  * their original order.
  */
 function applyStoredItineraryDays() {
+	loadedItineraryDays.clear();
 	const byDate = {};
 	const byPosition = {};
 	const undated = [];
@@ -394,6 +384,7 @@ function applyStoredItineraryDays() {
 			data = undated[undatedIndex++];
 		}
 		if (data) {
+			if (dateKey) loadedItineraryDays.set(dateKey, data);
 			applyLoadedItineraryData(j, data);
 		}
 		j++;

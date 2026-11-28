@@ -4,7 +4,6 @@ import {
 	getJs,
 	getURLParam,
 	removeChildWithValidation,
-	removeEmptyChild,
 	setURLParam,
 } from '../utils/dom.js';
 import { getState } from '../data/state.js';
@@ -29,6 +28,7 @@ import {
 import { getHTMLpage } from '../app/main.js';
 import { fadeIn, fadeOut } from './animations.js';
 import { loadCurrenciesTab } from '../pages/expenses/support/currency.js';
+import { getElValue, getStagedRevision } from '../ui/fields.js';
 
 // ======= Visibility JS =======
 var _exports: Record<string, any> = {};
@@ -296,21 +296,34 @@ export function loadEditModule(category, addFn?: () => void) {
 
 export function loadListener(category, addFn?: () => void) {
 	const habilitado = getID(`${category}-enabled`);
+	let placeholder: { row: Element; values: string; revision: number };
+	const draftValues = (row: Element) => JSON.stringify(
+		Array.from(row.querySelectorAll('input, select, textarea'), getElValue),
+	);
 	habilitado.addEventListener('change', function () {
 		if (habilitado.checked) {
 			showContent(category);
 			const box = getID(`${category}-box`);
 			const habilitadoContent = getID(`${category}-enabled-content`);
 
-			if ((box && !box.innerText) || (habilitadoContent && !habilitadoContent.innerText)) {
+			if (box ? !box.childElementCount : !habilitadoContent?.innerText.trim()) {
 				if (addFn) {
 					addFn();
 				} else {
 					visibilityAdd(firstCharToUpperCase(category).trim());
 				}
+				const row = box?.querySelector('.accordion-item');
+				if (row && row.querySelector(`[id^="${category}-id-"]`)) {
+					placeholder = { row, values: draftValues(row), revision: getStagedRevision() };
+				}
 			}
 		} else {
-			removeEmptyChild(category);
+			if (placeholder?.row.isConnected && placeholder.revision === getStagedRevision() &&
+				placeholder.values === draftValues(placeholder.row)) {
+				const id = placeholder.row.querySelector(`[id^="${category}-id-"]`).id;
+				removeChildWithValidation(category, Number(id.split('-').pop()), true);
+			}
+			placeholder = undefined;
 			hideContent(category);
 		}
 	});

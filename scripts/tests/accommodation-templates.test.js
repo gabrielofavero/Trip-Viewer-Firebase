@@ -46,7 +46,7 @@ test('photo-only edits on loaded stays produce independent writes, including aft
 	const existing = loadModule('pages/edit-trip/existing-trip.ts', {
 		'../../data/state.js': { getState: () => state },
 		'../../utils/dom.js': dom,
-		'./new-trip.js': { addAccommodations: noop },
+		'./new-trip.js': { addAccommodations: () => ({ setRange: noop }) },
 		'./categories/accommodation.js': {
 			ACCOMMODATION_IMAGES: images, renderAccommodationImageCarousel: noop,
 			loadCheckIn: noop, loadCheckOut: noop,
@@ -65,6 +65,34 @@ test('photo-only edits on loaded stays produce independent writes, including aft
 	assert.deepEqual(clone(diff.computeArrayDiff(state.accommodations,
 		state.accommodations.map((stay, i) => ({ ...stay, images: images[i + 1] })),
 	).toSet).map((stay) => stay.id), ['original']);
+});
+
+test('loading stays hydrates the calendar with the saved range and wall-clock precision', () => {
+	const state = { modules: {}, accommodations: [{
+		id: 'stay', name: 'Hotel', dates: {
+			checkIn: { year: 2027, month: 3, day: 9, hour: 14, minute: 2, second: 45 },
+			checkOut: { year: 2027, month: 3, day: 10 },
+		},
+	}] };
+	const dom = editor();
+	const dates = loadModule('utils/dates.ts');
+	const accommodation = loadModule('pages/edit-trip/categories/accommodation.ts', {
+		'../../../utils/dom.js': { ...dom, getOrCreateCategoryID: () => 'stay', getChildIDs: () => ['row-1'] },
+		'../../../utils/dates.js': dates,
+		'../../../data/state.js': { getState: () => state },
+	});
+	const ranges = [];
+	const existing = loadModule('pages/edit-trip/existing-trip.ts', {
+		'../../data/state.js': { getState: () => state },
+		'../../utils/dom.js': dom,
+		'./new-trip.js': { addAccommodations: () => ({ setRange: (...range) => ranges.push(range) }) },
+		'./categories/accommodation.js': { ...accommodation, renderAccommodationImageCarousel: noop },
+	}, '\nexport { loadAccommodationData };');
+	existing.loadAccommodationData();
+	assert.deepEqual(ranges, [['2027-03-09', '2027-03-10', false]]);
+	assert.equal(dom.getID('check-in-time-1').value, '14:02:45');
+	assert.equal(dom.getID('check-out-time-1').value, '');
+	assert.deepEqual(clone(accommodation.getAccommodationArray()[0].dates), state.accommodations[0].dates);
 });
 
 test('applying one accommodation snapshot twice retains booking identity and isolates every photo list', () => {

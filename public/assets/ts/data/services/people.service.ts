@@ -11,8 +11,9 @@
 // `travelers` entries when saved, so shared viewers (who cannot read the
 // owner's user document) still see the avatars.
 
-import { get, update, COLLECTION } from '../firebase/database.js';
+import { type createBatchOps, get, update, COLLECTION } from '../firebase/database.js';
 import { getUID, USER_DATA, setUserData } from '../firebase/auth.js';
+import { deepEqual } from '../../utils/diff.js';
 
 export interface Person {
 	id: string;
@@ -114,35 +115,33 @@ export function createPersonId(): string {
 }
 
 /**
- * People waiting to be registered when the current save flow succeeds.
+ * People waiting to be registered in the same save as their trip.
  * The trip editor queues them when the "save for future trips" checkbox is
  * used, because the person should only exist account-wide once the trip that
  * introduced them is actually saved.
  */
-let QUEUED_PEOPLE: Person[] = [];
+const QUEUED_PEOPLE: Person[] = [];
 
-/** Queue a person to be appended to the registry on the next flush. */
+/** Queue a person to be appended to the registry on the next successful save. */
 export function queuePersonRegistration(person: Person): void {
 	if (!person?.id || !person.name) return;
 	QUEUED_PEOPLE.push(person);
 }
 
-/**
- * Append the queued people to `users/{uid}.people` (names already registered
- * are skipped). Returns false when the write fails.
- */
-export async function flushQueuedPeople(): Promise<boolean> {
-	if (QUEUED_PEOPLE.length === 0) return true;
-
-	const registered = getCachedPeople();
+export async function writeQueuedPeople(ops: ReturnType<typeof createBatchOps>) {
+	if (QUEUED_PEOPLE.length === 0) return;
+	const path = `${COLLECTION.USERS}/${await getUID()}`;
+	const current = await get(path, false);
+	const registered = normalizePeople(current?.people);
+	const registeredIds = new Set(registered.map((person) => person.id));
 	const registeredNames = new Set(registered.map((person) => person.name.toLowerCase()));
-	const additions = QUEUED_PEOPLE.filter(
-		(person) => !registeredNames.has(person.name.toLowerCase()),
+	const additions = QUEUED_PEOPLE.filter((person) =>
+		!registeredIds.has(person.id) && !registeredNames.has(person.name.toLowerCase()),
 	);
-	QUEUED_PEOPLE = [];
+	if (!additions.length) return;
 
-	if (additions.length === 0) return true;
-	return savePeople([...registered, ...additions]);
+	ops.check(path, (latest) => latest && deepEqual(latest.people, current?.people));
+	ops.update(path, { people: [...(Array.isArray(current?.people) ? current.people : []), ...additions] });
 }
 
 /**

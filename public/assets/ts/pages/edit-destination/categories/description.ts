@@ -1,5 +1,5 @@
 import { getDestinations } from '../../../app/config.js';
-import { cloneObject, firstCharToUpperCase, getChildIDs, getID, getJ } from '../../../utils/dom.js';
+import { cloneObject, getChildIDs, getID, getJ } from '../../../utils/dom.js';
 import { getUserLanguage, LANGUAGES, translate } from '../../../i18n/translation.js';
 import {
 	closeMessage,
@@ -17,7 +17,7 @@ export function getDescriptionHTML(category, j) {
 		content += `
         <div class="nice-form-group" style="display: none">
             <label>${translate('labels.description.title')} (${lang}) <span class="opcional"> (${translate('labels.optional')})</span></label>
-            <input id="${category}-description-${lang}-${j}" type="text" disabled />
+            <textarea id="${category}-description-${lang}-${j}" disabled></textarea>
         </div>`;
 	}
 
@@ -63,7 +63,7 @@ export function getDescription(category, j) {
 	const description = {};
 	for (const lang of LANGUAGES) {
 		const input = getID(`${category}-description-${lang}-${j}`);
-		description[lang] = input ? input.value.trim() : '';
+		description[lang] = input?.value ?? '';
 	}
 	return description;
 }
@@ -150,7 +150,7 @@ export function saveDescription(category, j) {
 	for (const lang of LANGUAGES) {
 		const input = getID(`description-${lang}`);
 		if (input) {
-			description[lang] = firstCharToUpperCase(input.value.trim());
+			description[lang] = input.value;
 		}
 	}
 	setDescription(category, j, description);

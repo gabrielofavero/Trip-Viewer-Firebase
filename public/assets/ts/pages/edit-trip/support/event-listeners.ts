@@ -1,8 +1,7 @@
 import { getCategoryLegJs, getID, removeChildWithValidation } from '../../../utils/dom.js';
-import { hasUnsavedChanges, validateImageLink, validateLink } from '../../../ui/fields.js';
+import { hasStagedChanges, hasUnsavedChanges, validateImageLink, validateLink } from '../../../ui/fields.js';
 import { hideContent, searchDestinationsListenerAction } from '../../../theme/visibility.js';
 import { translate } from '../../../i18n/translation.js';
-import { getNextInputDay, inputDateToJsDate } from '../../../utils/dates.js';
 import { registerActions } from '../../../ui/actions.js';
 import { registerActions as registerMessageActions } from '../../../utils/messages.js';
 import { openAddTripPerson } from '../categories/travelers.js';
@@ -208,7 +207,7 @@ export function loadEventListeners() {
 	refreshTransportationImportButtons();
 
 	window.addEventListener('beforeunload', (event) => {
-		if (hasUnsavedChanges() && !SUCCESSFUL_SAVE) {
+		if ((hasUnsavedChanges() || hasStagedChanges()) && !SUCCESSFUL_SAVE) {
 			event.preventDefault();
 			event.returnValue = translate('messages.exit_confirmation');
 		}
@@ -222,19 +221,6 @@ function refreshTransportationView() {
 
 // Actions
 function startListenerAction() {
-	const startDiv = getID('start');
-	const endDiv = getID('end');
-
-	const start = startDiv.value;
-	const end = endDiv.value;
-
-	// The date range picker commits start AND end together, and a same-day
-	// range is valid (one click = a 1-day trip). Only repair a missing or
-	// inverted end; never overwrite a valid explicit range.
-	if (!end || inputDateToJsDate(end).getTime() < inputDateToJsDate(start).getTime()) {
-		endDiv.value = getNextInputDay(start);
-	}
-
 	adaptItineraryToDuration();
 }
 

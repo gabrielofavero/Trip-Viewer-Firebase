@@ -3,7 +3,7 @@ import { getUID } from '../data/firebase/auth.js';
 import { createBatchOps, SUBCOLLECTION } from '../data/firebase/database.js';
 import { translate } from '../i18n/translation.js';
 import { hasStagedChanges, hasUnsavedChanges, validateRequiredFields } from '../ui/fields.js';
-import { cloneObject, getID, getNewDataDocument, getURLParam } from './dom.js';
+import { cloneObject, getDataDocument, getID, getNewDataDocument, getURLParam } from './dom.js';
 import { DOCUMENT_ID, SUCCESSFUL_SAVE, getState, setDocumentId, setSuccessfulSaveFn } from '../data/state.js';
 import {
 	MESSAGE_MODAL_OPEN,
@@ -62,6 +62,7 @@ export var CUSTOM_UPLOADS = {
 };
 var SET_RESPONSES: { message: string; success: boolean }[] = [];
 var UPLOAD_AFTER_SET = false;
+let saving = false;
 
 export function addSetResponse(message: string, success: boolean) {
 	SET_RESPONSES.push({ message, success });
@@ -72,12 +73,19 @@ export async function setDocument({
 	checks = [],
 	dataBuildingFunctions = [],
 	batchFunctions = [],
+	originalData = getDataDocument(type),
 }: {
 	type: string;
 	checks?: Array<() => void | Promise<void>>;
 	dataBuildingFunctions?: Array<() => void | Promise<void>>;
 	batchFunctions?: Array<(ops: ReturnType<typeof createBatchOps>) => void | Promise<void>>;
+	originalData?: Record<string, unknown>;
 }) {
+	if (saving || SUCCESSFUL_SAVE) return false;
+	saving = true;
+	const originalId = DOCUMENT_ID;
+	const saveButton = getID('save-btn') as HTMLButtonElement | null;
+	if (saveButton) saveButton.disabled = true;
 	try {
 		const uid = await getUID();
 		const ops = createBatchOps();
@@ -102,15 +110,13 @@ export async function setDocument({
 		validateRequiredFields();
 		if (MESSAGE_MODAL_OPEN) return;
 
-		// 3. Build new data from the form
-		for (const build of dataBuildingFunctions) {
-			await build();
-		}
-
-		// 4. Quick guard: no DOM or JS-staged changes at all
+		// Avoid rebuilding a form that has no changes to save.
 		if (!hasUnsavedChanges() && !hasStagedChanges()) {
 			throwSetError(`${translate('messages.documents.save.no_new_data')}`);
 			return;
+		}
+		for (const build of dataBuildingFunctions) {
+			await build();
 		}
 
 		const documentData = getNewDataDocument(type);
@@ -124,7 +130,9 @@ export async function setDocument({
 			documentDiff = { changed: documentData, hasChanges: Object.keys(documentData).length > 0 };
 		} else {
 			// Existing document: compute minimal diff
-			documentDiff = computeObjectDiff(getState(), documentData);
+			documentDiff = computeObjectDiff(originalData, documentData);
+			const version = (originalData?.version as { lastUpdated?: string })?.lastUpdated;
+			ops.check(`${type}/${DOCUMENT_ID}`, (current) => current && current.version?.lastUpdated === version);
 		}
 
 		// 6. Main document write
@@ -162,16 +170,23 @@ export async function setDocument({
 		const result = await ops.commit();
 
 		if (!result.success) {
-			throwSetError(translate('messages.documents.save.error'));
+			throwSetError(translate(result.conflict ? 'messages.documents.save.conflict' : 'messages.documents.save.error'));
 			return;
 		}
 
 		setSuccessfulSaveFn(true);
 		stopLoadingScreen();
 		displaySaveSuccess({ type, docId: DOCUMENT_ID, content: response });
+		return true;
 	} catch (e) {
 		console.log(e);
 		throwSetError(translate('messages.documents.save.error'));
+	} finally {
+		if (!SUCCESSFUL_SAVE) {
+			setDocumentId(originalId);
+			if (saveButton) saveButton.disabled = false;
+		}
+		saving = false;
 	}
 }
 

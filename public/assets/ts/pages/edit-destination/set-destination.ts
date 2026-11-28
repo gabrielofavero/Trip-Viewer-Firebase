@@ -11,6 +11,8 @@ import { displayError, displayMessage } from '../../utils/messages.js';
 import { translate } from '../../i18n/translation.js';
 import { getDescription } from './categories/description.js';
 import { getDestinationImages } from './categories/image.js';
+import { getPriceValue } from './categories/price.js';
+import { readCustomizationImageData } from '../edit-trip/categories/customization.js';
 import { getRegionPills } from '../../ui/region-select.js';
 import { getEntryMapLinksRefs, readMapLinksEditor } from '../../ui/map-links-editor.js';
 import {
@@ -32,6 +34,7 @@ export async function buildDestinationObject() {
 		myMaps: getID('map-link').value,
 		image: getImageObject(),
 		modules: {
+			...FIRESTORE_DESTINATIONS_DATA?.modules,
 			snacks: getID(`snacks-enabled`).checked,
 			shopping: getID(`shopping-enabled`).checked,
 			map: getID('map-enabled').checked,
@@ -41,9 +44,11 @@ export async function buildDestinationObject() {
 		},
 		sharing: {
 			active: true,
+			...FIRESTORE_DESTINATIONS_DATA?.sharing,
 			owner: FIRESTORE_DESTINATIONS_DATA?.sharing?.owner || (await getUID()),
 		},
 		version: {
+			...FIRESTORE_DESTINATIONS_DATA?.version,
 			lastUpdated: new Date().toISOString(),
 		},
 		// Preserve the My Maps import marker (not a form field) so the Save
@@ -58,8 +63,9 @@ export async function buildDestinationObject() {
 
 function getImageObject() {
 	return {
+		...FIRESTORE_DESTINATIONS_DATA?.image,
 		active: getID('images-enabled').checked,
-		background: getID('link-background').value || '',
+		background: readCustomizationImageData('link-background', FIRESTORE_DESTINATIONS_DATA?.image?.background),
 	};
 }
 
@@ -83,15 +89,15 @@ function buildDestinationCategoryObject(category) {
 	let result = {};
 
 	for (let i = 0; i < childIDs.length; i++) {
-		const item: Record<string, any> = {};
 		const j = getJ(childIDs[i]);
 
 		const id = getOrCreateCategoryID(category, j);
+		const item: Record<string, any> = { ...FIRESTORE_DESTINATIONS_DATA?.[category]?.[id] };
 		item.isNew = getID(`${category}-isNew-${j}`).checked;
 		item.createdAt = getID(`${category}-createdAt-${j}`).value;
 		item.name = getID(`${category}-name-${j}`).value;
 		item.emoji = getID(`${category}-emoji-${j}`).value;
-		item.description = getDescription(category, j);
+		item.description = { ...(typeof item.description === 'object' ? item.description : {}), ...getDescription(category, j) };
 		item.website = getID(`${category}-website-${j}`).value;
 		item.instagram = getID(`${category}-instagram-${j}`).value;
 		item.regions = getRegionPills(`${category}-regions-${j}`);
@@ -100,16 +106,15 @@ function buildDestinationCategoryObject(category) {
 		if (mapLinks.mapsPerRegion) {
 			item.mapsPerRegion = true;
 			item.regionMaps = mapLinks.regionMaps || {};
+		} else {
+			delete item.mapsPerRegion;
+			delete item.regionMaps;
 		}
 		item.media = getID(`${category}-media-${j}`).value;
 		item.rating = getID(`${category}-rating-${j}`).value;
 		item.images = getDestinationImages(category, j);
 
-		const priceSelect = getID(`${category}-price-${j}`);
-		item.price =
-			priceSelect.innerHTML && priceSelect.value != 'other'
-				? priceSelect.value
-				: getID(`${category}-other-price-${j}`).value;
+		item.price = getPriceValue(category, j);
 
 		// Preserve the normalized Places API data (migration 17 / Places dialog
 		// apply) — the form has no field for `placeAPI`, so without this a Save
@@ -119,7 +124,7 @@ function buildDestinationCategoryObject(category) {
 		const placeAPI =
 			FIRESTORE_DESTINATIONS_DATA?.[category]?.[id]?.placeAPI ??
 			FIRESTORE_DESTINATIONS_NEW_DATA?.[category]?.[id]?.placeAPI;
-		if (placeAPI) {
+		if (placeAPI !== undefined) {
 			item.placeAPI = placeAPI;
 		}
 
@@ -136,10 +141,9 @@ export async function updateTikTokLinks() {
 	const destinationsConfig = getDestinations();
 	for (const category of destinationsConfig.categories.tours) {
 		const entries = Object.entries(FIRESTORE_DESTINATIONS_NEW_DATA[category]);
-		const mediaEntries = entries.map(([id, item]: [string, any]) => ({
-			id,
-			media: item.media,
-		}));
+		const mediaEntries = entries
+			.filter(([id, item]: [string, any]) => item.media !== FIRESTORE_DESTINATIONS_DATA?.[category]?.[id]?.media)
+			.map(([id, item]: [string, any]) => ({ id, media: item.media }));
 
 		if (
 			!toUpdate &&
@@ -191,7 +195,7 @@ export async function updateTikTokLinks() {
 
 					if (media && isMobileLink(media)) {
 						try {
-							const res = await fetch(`https://www.tiktok.com/oembed?url=${media}`, {
+							const res = await fetch(`https://www.tiktok.com/oembed?url=${encodeURIComponent(media)}`, {
 								method: 'GET',
 							});
 

@@ -8,12 +8,19 @@ import {
 	removeRequired,
 	setRequired,
 } from '../../../utils/dom.js';
-import { formattedDateToDateObject, getTimeBetweenDates } from '../../../utils/dates.js';
+import {
+	convertFromDateObject,
+	formattedDateToDate,
+	formattedDateToDateObject,
+	getDateString,
+	getTimeBetweenDates,
+	getTimeStringFromDate,
+} from '../../../utils/dates.js';
 import { translate } from '../../../i18n/translation.js';
-import { validateLink } from '../../../ui/fields.js';
+import { markStagedChanges, validateLink } from '../../../ui/fields.js';
 import { closeAccordions } from '../../../ui/accordion.js';
 import { initializeSortableForGroup } from '../../../ui/sortable.js';
-import { TRAVELERS } from '../../../data/state.js';
+import { getState, TRAVELERS } from '../../../data/state.js';
 import { getTravelerOptionsHTML } from './travelers.js';
 import { addTransportation } from '../new-trip.js';
 import { syncTransportationItinerary } from './itinerary-module/inner-itinerary/auto-populate.js';
@@ -30,24 +37,22 @@ export function getTransportationObject(protectedReservationCodes = false) {
 				: 'simple',
 	};
 	for (const j of getCategoryLegJs('transportation')) {
+		const id = getOrCreateCategoryID('transportation', j);
+		const saved = getState().transportation?.data?.find((leg) => leg.id === id);
 		result.data.push({
+			...saved,
 			// Explicit order so the subcollection reader can restore the user's
 			// arrangement (legs are stored as random-ID docs, so Firestore's
 			// default doc-ID order would otherwise scramble them).
 			order: result.data.length,
 			dates: {
-				arrival: formattedDateToDateObject(
-					getID(`transportation-arrival-date-${j}`).value,
-					getID(`arrival-time-${j}`).value,
-				),
-				departure: formattedDateToDateObject(
-					getID(`transportation-departure-date-${j}`).value,
-					getID(`departure-time-${j}`).value,
-				),
+				...saved?.dates,
+				arrival: readLegDate('arrival', j, saved?.dates?.arrival),
+				departure: readLegDate('departure', j, saved?.dates?.departure),
 			},
 			duration: getID(`transportation-duration-other-${j}`).value,
 			company: getCompanyValue(j),
-			id: getOrCreateCategoryID('transportation', j),
+			id,
 			direction: getID(`departure-${j}`).checked
 				? 'departure'
 				: getID(`return-${j}`).checked
@@ -55,6 +60,7 @@ export function getTransportationObject(protectedReservationCodes = false) {
 					: 'during',
 			link: protectedReservationCodes ? '' : getID(`transportation-link-${j}`).value,
 			points: {
+				...saved?.points,
 				destination: getID(`arrival-point-${j}`).value,
 				origin: getID(`departure-point-${j}`).value,
 			},
@@ -64,6 +70,18 @@ export function getTransportationObject(protectedReservationCodes = false) {
 		});
 	}
 	return result;
+}
+
+function readLegDate(side: 'arrival' | 'departure', j: number, saved) {
+	const date = getID(`transportation-${side}-date-${j}`).value;
+	const time = getID(`${side}-time-${j}`).value;
+	if (saved) {
+		const original = convertFromDateObject(saved);
+		if (date === getDateString(original, 'yyyy-mm-dd') && time === getTimeStringFromDate(original, false, true)) {
+			return saved;
+		}
+	}
+	return formattedDateToDateObject(date, time);
 }
 
 export function getProtectedTransportationObject() {
@@ -211,9 +229,9 @@ function loadAutoDuration(i) {
 	const endTime = getID(`arrival-time-${i}`).value;
 
 	if (startDate != '' && startTime != '' && endDate != '' && endTime != '') {
-		const start = new Date(`${startDate}T${startTime}`);
-		const end = new Date(`${endDate}T${endTime}`);
-		div.value = getTimeBetweenDates(start, end);
+		const start = formattedDateToDate(startDate, startTime);
+		const end = formattedDateToDate(endDate, endTime);
+		if (end >= start) div.value = getTimeBetweenDates(start, end);
 	}
 }
 
@@ -481,6 +499,7 @@ export function initTransportationSortable() {
 }
 
 function afterDragTransportation(evt) {
+	if (evt.from !== evt.to || evt.oldIndex !== evt.newIndex) markStagedChanges();
 	const fromKey = evt.from?.dataset?.transportGroup;
 	const toKey = evt.to?.dataset?.transportGroup;
 	if (!fromKey || !toKey || fromKey === toKey) return;

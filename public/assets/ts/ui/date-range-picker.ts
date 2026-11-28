@@ -126,7 +126,12 @@ export class DateRangePicker {
 			{
 				id: 'clear',
 				label: translate('datetime.datepicker.clear'),
-				get: () => this.clear(),
+				get: () => {
+					this.startDate = null;
+					this.endDate = null;
+					this.selecting = 'start';
+					this.hoverDate = null;
+				},
 			},
 		];
 	}
@@ -138,17 +143,13 @@ export class DateRangePicker {
 		this.startInput = hiddenInputs[0];
 		this.endInput = hiddenInputs[1] || hiddenInputs[0];
 
-		// Parse existing values
-		if (this.startInput.value) this.startDate = new Date(this.startInput.value + 'T00:00:00');
-		if (this.endInput.value) this.endDate = new Date(this.endInput.value + 'T00:00:00');
-
 		const now = new Date();
-		this.currentMonth = this.startDate ? this.startDate.getMonth() : now.getMonth();
-		this.currentYear = this.startDate ? this.startDate.getFullYear() : now.getFullYear();
+		this.currentMonth = now.getMonth();
+		this.currentYear = now.getFullYear();
 
 		this.buildUI();
 		this.bindEvents();
-		this.updateDisplay();
+		this.readInputs();
 	}
 
 	private buildUI(): void {
@@ -219,7 +220,8 @@ export class DateRangePicker {
 		// Only one picker can be open — the popup element is shared.
 		if (activePicker && activePicker !== this) activePicker.closeCalendar();
 
-		const anchor = this.startDate ?? new Date();
+		this.readInputs();
+		const anchor = this.startDate ?? this.endDate ?? new Date();
 		this.currentMonth = anchor.getMonth();
 		this.currentYear = anchor.getFullYear();
 
@@ -281,87 +283,39 @@ export class DateRangePicker {
 	}
 
 	private applyRange(): void {
-		if (this.startDate) {
-			// A single click already produced a complete 1-day range.
-			if (!this.endDate) this.endDate = this.startDate;
-			if (this.startDate > this.endDate) {
-				[this.startDate, this.endDate] = [this.endDate, this.startDate];
-			}
-			this.updateDisplay();
-		} else {
-			// Nothing picked: restore whatever is actually committed.
-			this.startDate = this.startInput.value ? new Date(this.startInput.value + 'T00:00:00') : null;
-			this.endDate = this.endInput.value ? new Date(this.endInput.value + 'T00:00:00') : null;
-		}
+		this.setRange(
+			this.startDate ? this.toISODate(this.startDate) : '',
+			this.endDate ? this.toISODate(this.endDate) : '',
+		);
 		this.closeCalendar();
 	}
 
 	private clear(): void {
-		this.startDate = null;
-		this.endDate = null;
-		this.startInput.value = '';
-		this.endInput.value = '';
+		this.setRange('', '');
+	}
+
+	private readInputs(): void {
+		const parse = (value: string) => {
+			const date = new Date(value + 'T00:00:00');
+			return Number.isFinite(date.getTime()) ? date : null;
+		};
+		this.startDate = parse(this.startInput.value);
+		this.endDate = parse(this.endInput.value);
 		this.updateDisplay();
 	}
 
-	private previousStartValue = '';
-	private previousEndValue = '';
-	/**
-	 * Whether a range was ever committed. Tracked separately from
-	 * `previousStartValue` because an empty previous value (start of life, or
-	 * after a clear) would otherwise mark the NEXT change as the initial render
-	 * and swallow its `change` event, leaving everything downstream — the
-	 * itinerary days and the auto durations — on the old range.
-	 */
-	private hasCommittedRange = false;
-
 	private updateDisplay(): void {
-		const hasValue = this.startDate && this.endDate;
-		if (hasValue) {
-			// Intl.formatRange collapses a same-day range into a single date and
-			// shares the month/year ("18 – 20 de mar. de 2027").
-			this.textEl.textContent = this.formatRange(this.startDate!, this.endDate!, {
-				month: 'short',
-				day: 'numeric',
-				year: 'numeric',
-			});
-			this.textEl.classList.remove('placeholder');
-			this.displayInput.classList.add('has-value');
-
-			// Format as YYYY-MM-DD for hidden inputs
-			const toISO = (d: Date) => {
-				const y = d.getFullYear();
-				const m = String(d.getMonth() + 1).padStart(2, '0');
-				const day = String(d.getDate()).padStart(2, '0');
-				return `${y}-${m}-${day}`;
-			};
-			const newStart = toISO(this.startDate!);
-			const newEnd = toISO(this.endDate!);
-			const changed = newStart !== this.previousStartValue || newEnd !== this.previousEndValue;
-
-			this.startInput.value = newStart;
-			this.endInput.value = newEnd;
-
-			if (changed) {
-				// Only the very first render is silent; every later change —
-				// including the first one after a clear — must notify consumers.
-				const notify = this.hasCommittedRange;
-				this.hasCommittedRange = true;
-				this.previousStartValue = newStart;
-				this.previousEndValue = newEnd;
-				if (notify) {
-					this.startInput.dispatchEvent(new Event('change', { bubbles: true }));
-				}
-			}
-		} else {
-			this.textEl.textContent = translate('datetime.datepicker.select_dates');
-			this.textEl.classList.add('placeholder');
-			this.displayInput.classList.remove('has-value');
-			this.startInput.value = '';
-			this.endInput.value = '';
-			this.previousStartValue = '';
-			this.previousEndValue = '';
-		}
+		const { startDate, endDate } = this;
+		const hasValue = Boolean(startDate || endDate);
+		const options = { month: 'short', day: 'numeric', year: 'numeric' } as const;
+		const format = (date: Date | null) => date?.toLocaleDateString(this.getLocale(), options) ?? '…';
+		this.textEl.textContent = startDate && endDate && startDate <= endDate
+			? this.formatRange(startDate, endDate, options)
+			: hasValue
+				? `${format(startDate)} – ${format(endDate)}`
+				: translate('datetime.datepicker.select_dates');
+		this.textEl.classList.toggle('placeholder', !hasValue);
+		this.displayInput.classList.toggle('has-value', hasValue);
 	}
 
 	private renderCalendar(): void {
@@ -416,7 +370,7 @@ export class DateRangePicker {
 		html += '</div>';
 
 		// Footer
-		const canApply = !!this.startDate;
+		const canApply = Boolean(this.startDate || this.endDate || this.startInput.value || this.endInput.value);
 		html += `<div class="cal-footer">
 			<span class="cal-range-label">${this.getSelectionLabel()}</span>
 			<div class="cal-footer-buttons">
@@ -670,6 +624,7 @@ export class DateRangePicker {
 	private formatRange(start: Date, end: Date, options: Intl.DateTimeFormatOptions): string {
 		const locale = this.getLocale();
 		const formatter = new Intl.DateTimeFormat(locale, options);
+		if (start > end) return `${formatter.format(start)} – ${formatter.format(end)}`;
 		const formatRange = (
 			formatter as Intl.DateTimeFormat & {
 				formatRange?: (from: Date, to: Date) => string;
@@ -694,10 +649,14 @@ export class DateRangePicker {
 	}
 
 	/** Programmatically set range */
-	setRange(start: string, end: string): void {
-		this.startDate = new Date(start + 'T00:00:00');
-		this.endDate = new Date(end + 'T00:00:00');
-		this.updateDisplay();
+	setRange(start: string, end: string, notify = true): void {
+		const changed = start !== this.startInput.value || end !== this.endInput.value;
+		this.startInput.value = start;
+		this.endInput.value = end;
+		this.readInputs();
+		if (notify && changed) {
+			this.startInput.dispatchEvent(new Event('change', { bubbles: true }));
+		}
 	}
 
 	/** Get the start input element */

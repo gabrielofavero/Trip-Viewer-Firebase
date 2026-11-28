@@ -137,6 +137,7 @@ function getAccommodationItems(j: number): AutoItem[] {
 	if (!id) return [];
 
 	const name = getID(`accommodations-name-${j}`)?.value || '';
+	if (!name) return [];
 	const result: AutoItem[] = [];
 
 	const sides = [

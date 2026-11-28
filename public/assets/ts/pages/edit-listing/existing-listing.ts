@@ -39,8 +39,8 @@ async function loadDestinationsData() {
 
 	loadDestinations();
 	const cards = document.querySelectorAll('#destinations-checkboxes .destination-card');
-	for (const destination of (getState().destinations || getState().destinationRefs)) {
-		const id = destination.id;
+	for (const destination of (getState().destinations || getState().destinationRefs || [])) {
+		const id = destination.id || destination.destinationId;
 		for (const card of cards) {
 			if (card.getAttribute('data-destination-id') === id) {
 				card.classList.add('selected');
@@ -53,8 +53,8 @@ async function loadDestinationsData() {
 }
 
 function loadDadosBasicosListagemData(state) {
-	getID('title').value = state.title;
-	getID('subtitle').value = state.subtitle;
-	getID('description').value = state.description;
-	getID('show-in-destinations').checked = state.version.showInDestinations;
+	getID('title').value = state.title ?? '';
+	getID('subtitle').value = state.subtitle ?? '';
+	getID('description').value = state.description ?? '';
+	getID('show-in-destinations').checked = state.version?.showInDestinations === true;
 }

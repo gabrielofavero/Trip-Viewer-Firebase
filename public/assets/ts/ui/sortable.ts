@@ -60,7 +60,11 @@ export function initializeSortableForGroup(groupName, properties?) {
 
 export function loadDraggablesWithAccordions(items = []) {
 	for (const item of items) {
-		initializeSortableForGroup(item);
+		initializeSortableForGroup(item, {
+			onEnd: (event) => {
+				if (event.from !== event.to || event.oldIndex !== event.newIndex) markStagedChanges();
+			},
+		});
 	}
 
 	onAccordionOpen([hideDragIcon]);
@@ -104,3 +108,4 @@ export function loadDraggablesWithAccordions(items = []) {
 		changeDragIconVisibility(collapseElement, headerButton, false);
 	}
 }
+import { markStagedChanges } from './fields.js';

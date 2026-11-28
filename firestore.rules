@@ -76,14 +76,16 @@ service cloud.firestore {
     match /trips/protected/{pin}/{id} {
       allow read: if true;
       allow create: if canCreateDoc();
-      allow update, delete: if canUpdateDoc();
+      allow update: if canUpdateDoc() || canUpdateLegacyProtectedTrip(id);
+      allow delete: if isOwnerDB() || isAdmin() || isLegacyProtectedTripOwner(id);
     }
 
     // Expenses
     match /expenses/{id} {
-      allow read: if canReadDoc();
+      allow read: if canReadDoc() || (!existsDB() && isTripOwner(id));
       allow create: if canCreateDoc();
-      allow update, delete: if canUpdateDoc();
+      allow update: if canUpdateDoc();
+      allow delete: if isOwnerDB() || isAdmin();
     }
 
     // Expenses (protected)
@@ -93,7 +95,8 @@ service cloud.firestore {
     match /expenses/protected/{pin}/{id} {
       allow read: if true;
       allow create: if canCreateDoc();
-      allow update, delete: if canUpdateDoc();
+      allow update: if canUpdateDoc();
+      allow delete: if isOwnerDB() || isAdmin();
     }
 
     // Destinations
@@ -116,8 +119,10 @@ service cloud.firestore {
     }
 
     match /protected/{id} {
-      allow read: if isOwnerDBProtected() || isAdmin();
-      allow write: if canCreateDoc(); // create/edit only by the owner who submits
+      allow read: if isOwnerDBProtected() || isAdmin() || (!existsDB() && isTripOwner(id));
+      allow create: if isAdmin() || (isOwnerResource() && isTripOwnerAfter(id));
+      allow update: if canUpdateDoc();
+      allow delete: if isOwnerDBProtected() || isAdmin();
     }
   
     
@@ -218,17 +223,31 @@ service cloud.firestore {
         && getTripDoc(tripId).data.sharing.owner == request.auth.uid;
     }
 
+    function isTripOwnerAfter(tripId) {
+      let path = /databases/$(database)/documents/trips/$(tripId);
+      return isLogged() && existsAfter(path) && getAfter(path).data.sharing.owner == request.auth.uid;
+    }
+
+    function isLegacyProtectedTripOwner(tripId) {
+      return isTripOwner(tripId) && !('sharing' in resource.data);
+    }
+
+    function canUpdateLegacyProtectedTrip(tripId) {
+      return isLegacyProtectedTripOwner(tripId) && isOwnerResource();
+    }
+
     function isTripActive(tripId) {
       return tripExists(tripId)
         && getTripDoc(tripId).data.sharing.active == true;
     }
 
     function canReadTripSubcollection(tripId) {
-      return isTripOwner(tripId) || isAdmin() || isTripActive(tripId);
+      return isTripOwner(tripId) || isAdmin() ||
+        (isTripActive(tripId) && getTripDoc(tripId).data.get('pin', 'no-pin') != 'all-data');
     }
 
     function canWriteTripSubcollection(tripId) {
-      return isTripOwner(tripId) || isAdmin();
+      return isTripOwner(tripId) || isAdmin() || (!tripExists(tripId) && isTripOwnerAfter(tripId));
     }
 
   }

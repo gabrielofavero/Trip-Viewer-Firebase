@@ -28,6 +28,7 @@ import {
 } from './categories/accommodation.js';
 import { addRemoveTransportationListener } from './support/event-listeners.js';
 import { DateRangePicker } from '../../ui/date-range-picker.js';
+import { markStagedChanges } from '../../ui/fields.js';
 import { getTravelerOptionsHTML, renderTripTravelersWheel } from './categories/travelers.js';
 import { switchPinLabel, switchPinVisibility } from './categories/basic-data/protected-data.js';
 import {
@@ -178,19 +179,19 @@ export function addTransportation() {
             <div class="nice-form-group">
               <label>${translate('trip.transportation.departure_arrival')}</label>
               <div class="date-range-picker" id="transportation-duration-${j}">
-                <input type="hidden" id="transportation-departure-date-${j}" />
-                <input type="hidden" id="transportation-arrival-date-${j}" />
+                <input required type="hidden" id="transportation-departure-date-${j}" />
+                <input required type="hidden" id="transportation-arrival-date-${j}" />
               </div>
             </div>
     
             <div class="side-by-side-box">
               <div class="nice-form-group side-by-side">
                 <label>${translate('trip.transportation.departure_time')}</label>
-                <input required class="flex-input mini-box" id="departure-time-${j}" type="time" value="00:00" />
+                <input required class="flex-input mini-box" id="departure-time-${j}" type="time" step="1" value="00:00" />
               </div>
               <div class="nice-form-group side-by-side">
                 <label>${translate('trip.transportation.arrival_time')}</label>
-                <input required class="flex-input mini-box" id="arrival-time-${j}" type="time" value="00:30" />
+                <input required class="flex-input mini-box" id="arrival-time-${j}" type="time" step="1" value="00:30" />
               </div>
             </div>
     
@@ -203,7 +204,7 @@ export function addTransportation() {
 
             <div class="nice-form-group">
               <label>${translate('trip.transportation.duration')}</label>
-              <input class="flex-input" id="transportation-duration-other-${j}" type="time" />
+              <input class="flex-input" id="transportation-duration-other-${j}" type="text" inputmode="numeric" placeholder="HH:MM" />
             </div>
 
             <div class="nice-form-group" id="company-select-form-group-${j}">
@@ -278,7 +279,7 @@ export function addTransportation() {
 	}
 }
 
-export function addAccommodations() {
+export function addAccommodations(syncItinerary = true) {
 	const startEnd = getNextCategoryStartEnd('accommodations', 'check-out');
 	const j = getNextJ('accommodations-box');
 	$('#accommodations-box').append(`
@@ -336,25 +337,25 @@ export function addAccommodations() {
             <div class="nice-form-group">
               <label>${translate('trip.accommodation.stay_duration')}</label>
               <div class="date-range-picker" id="accommodations-duration-${j}">
-                <input type="hidden" id="check-in-${j}" value="${startEnd.start}" />
-                <input type="hidden" id="check-out-${j}" value="${startEnd.end}" />
+                <input required type="hidden" id="check-in-${j}" value="${startEnd.start}" />
+                <input required type="hidden" id="check-out-${j}" value="${startEnd.end}" />
               </div>
             </div>
     
             <div class="side-by-side-box">
               <div class="nice-form-group side-by-side">
                 <label>${translate('trip.accommodation.checkin_time')}</label>
-                <input class="flex-input mini-box" id="check-in-time-${j}" type="time" value="14:00" />
+                <input class="flex-input mini-box" id="check-in-time-${j}" type="time" step="1" value="14:00" />
               </div>
               <div class="nice-form-group side-by-side">
                 <label>${translate('trip.accommodation.checkout_time')}</label>
-                <input class="flex-input mini-box" id="check-out-time-${j}" type="time" value="12:00" />
+                <input class="flex-input mini-box" id="check-out-time-${j}" type="time" step="1" value="12:00" />
               </div>
             </div>
     
             <div class="nice-form-group">
               <label>${translate('labels.description.title')} <span class="opcional"> (${translate('labels.optional')})</span></label>
-              <input id="accommodations-description-${j}" type="text" placeholder="${translate('trip.accommodation.description_placeholder')}" />
+              <textarea id="accommodations-description-${j}" rows="2" placeholder="${translate('trip.accommodation.description_placeholder')}"></textarea>
             </div>
 
             <div class="nice-form-group">
@@ -405,14 +406,15 @@ export function addAccommodations() {
 
 	// Initialize date range picker for this accommodation
 	const accommDurPicker = getID(`accommodations-duration-${j}`);
-	if (accommDurPicker) new DateRangePicker(accommDurPicker);
+	const picker = new DateRangePicker(accommDurPicker);
 
 	loadAccommodationListeners(j);
 	ACCOMMODATION_IMAGES[j] = [];
 	renderAccommodationImageCarousel(j);
 
 	// Auto-add check-in/check-out to the itinerary when the module is enabled.
-	syncAccommodationItinerary(j);
+	if (syncItinerary) syncAccommodationItinerary(j);
+	return picker;
 }
 
 export function loadDestinations() {
@@ -558,6 +560,7 @@ async function handleDestinationCardClick(card: Element) {
 	}
 
 	card.classList.toggle('selected');
+	markStagedChanges();
 	if (card.classList.contains('selected')) {
 		// Move to the top of its own group (folder body or the loose list) —
 		// the folder organization is never changed by a selection.
@@ -631,13 +634,13 @@ export function loadItinerarySchedule() {
 	DATAS = getArrayOfDates(formattedDateToDate(start), formattedDateToDate(end));
 
 	const itineraryBox = getID('itinerary-box');
-	itineraryBox.innerHTML = '';
+	let html = '';
 
 	for (let j = 1; j <= DATAS.length; j++) {
 		const data = DATAS[j - 1];
 		let formattedDate = getDateTitle(data, 'weekday_day_month');
 
-		itineraryBox.innerHTML += `
+		html += `
       <div id="itinerary-day-${j}" class="accordion-item accordion-itinerary" >
       <h2 class="accordion-header" id="heading-itinerary-${j}">
         <button id="itinerary-title-${j}" class="accordion-button collapsed" type="button" data-bs-toggle="collapse"
@@ -703,6 +706,7 @@ export function loadItinerarySchedule() {
       </div>
     </div>`;
 	}
+	itineraryBox.innerHTML = html;
 
 	for (const child of getChildIDs('itinerary-box')) {
 		const j = getJ(child);

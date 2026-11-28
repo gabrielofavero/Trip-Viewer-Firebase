@@ -23,8 +23,6 @@ import {
 	deleteUserObjectDB,
 	deleteSubcollection,
 	getPermissions,
-	getSingleData,
-	getTripDataWithDestinations,
 	getTransportation,
 	getAccommodations,
 	getItinerary,
@@ -75,6 +73,12 @@ import {
 
 export var FIRESTORE_PROTECTED_DATA: Record<string, any> = {};
 export var FIRESTORE_EXPENSES_DATA: Record<string, any> = {};
+export let publicTripData: Record<string, any> = {};
+export let publicTripChildren: {
+	accommodations: any[];
+	transportation: { legs: any[]; settings: any };
+	itinerary: any[];
+} = { accommodations: [], transportation: { legs: [], settings: {} }, itinerary: [] };
 export function setExpensesData(val: any) {
 	FIRESTORE_EXPENSES_DATA = val;
 }
@@ -125,7 +129,7 @@ export async function loadEditTripPage() {
 	if (DOCUMENT_ID) {
 		// canAccessEditPage only returns an object for existing docs, so this is
 		// the same trip document already fetched for the ownership check.
-		await loadTrip(true, existingTrip as Record<string, any>);
+		await loadTrip(existingTrip as Record<string, any>);
 	} else {
 		NEW_TRIP = true;
 		loadNewTrip();
@@ -136,12 +140,10 @@ export async function loadEditTripPage() {
 
 	loadEventListeners();
 	buildColorPresets();
-	stopLoadingScreen();
-	snapshotFormState();
-
-	// Initialize enhanced UI components
 	initDateRangePickers();
 	enhanceAllColorPickers();
+	snapshotFormState();
+	stopLoadingScreen();
 
 	$('body').css('overflow', 'auto');
 
@@ -166,36 +168,49 @@ function loadUploadSelectors() {
 	loadUploadSelector('logo');
 }
 
-async function loadTrip(stripped = false, preloadedTripData?: Record<string, any>) {
+async function loadTrip(tripData: Record<string, any>) {
 	getID('delete-text').style.display = 'block';
 	startLoadingScreen();
 
-	await loadPinData();
+	publicTripData = tripData;
+	const [, accommodations, transportation, itinerary] = await Promise.all([
+		loadPinData(),
+		getAccommodations(DOCUMENT_ID),
+		getTransportation(DOCUMENT_ID),
+		getItinerary(DOCUMENT_ID),
+	]);
+	publicTripChildren = { accommodations, transportation, itinerary };
+	FIRESTORE_PROTECTED_DATA = PIN.current
+		? await get(`trips/protected/${PIN.current}/${DOCUMENT_ID}`, false, true) || {}
+		: {};
 
-	if (PIN.current) {
-		FIRESTORE_PROTECTED_DATA = await get(
-			`trips/protected/${PIN.current}/${DOCUMENT_ID}`,
-			true,
-			true,
-		);
+	const pin = tripData.pin || FIRESTORE_PROTECTED_DATA.pin || 'no-pin';
+	if ((pin !== 'no-pin' && !PIN.current) || (pin === 'all-data' && !FIRESTORE_PROTECTED_DATA.title)) {
+		throw new Error(translate('messages.documents.get.error'));
 	}
-
-	switch (FIRESTORE_PROTECTED_DATA?.pin) {
-		case 'all-data':
-			setState(
-				stripped
-					? FIRESTORE_PROTECTED_DATA
-					: await getTripDataWithDestinations(FIRESTORE_PROTECTED_DATA),
-			);
-			break;
-		case 'sensitive-only':
-			setState(await getMergedTripObject(await getTravelDocument(stripped, preloadedTripData)));
-			break;
-		default:
-			setState(
-				await fetchSubcollectionsIfNeeded(await getTravelDocument(stripped, preloadedTripData)),
-			);
+	const state = cloneObject(pin === 'all-data' ? FIRESTORE_PROTECTED_DATA : tripData);
+	state.pin = pin;
+	state.modules ||= {};
+	state.accommodations = state.accommodations?.length ? state.accommodations : cloneObject(accommodations);
+	state.transportation = state.transportation?.data?.length
+		? state.transportation
+		: { data: cloneObject(transportation.legs), viewMode: transportation.settings?.viewMode || 'simple' };
+	state.itinerary = state.itinerary?.length ? state.itinerary : cloneObject(itinerary);
+	if (pin === 'sensitive-only') {
+		for (const [items, protectedItems] of [
+			[state.accommodations, FIRESTORE_PROTECTED_DATA.accommodations],
+			[state.transportation.data, FIRESTORE_PROTECTED_DATA.transportation],
+		]) {
+			for (const item of items) {
+				const saved = protectedItems?.[item.id];
+				if (saved) {
+					item.reservation = saved.reservation ?? item.reservation ?? '';
+					item.link = saved.link ?? item.link ?? '';
+				}
+			}
+		}
 	}
+	setState(state);
 
 	await loadTripData();
 	stopLoadingScreen();
@@ -273,78 +288,6 @@ export function getDataSelectOptions(j) {
 	}
 
 	return result;
-}
-
-async function getTravelDocument(stripped = false, preloadedTripData?: Record<string, any>) {
-	// Reuse the trip document already fetched by the access guard
-	// (canAccessEditPage) so trips/{id} isn't read twice on page load.
-	if (preloadedTripData) return preloadedTripData;
-	return stripped ? await get(`trips/${DOCUMENT_ID}`) : await getSingleData('trips');
-}
-
-/**
- * Fetch subcollections (transportation, accommodations, itinerary) for a trip
- * if they aren't already embedded in the trip document. This is needed for trips
- * created via the import feature or migrated to the subcollection architecture.
- */
-async function fetchSubcollectionsIfNeeded(tripData: Record<string, any>) {
-	if (!tripData) return tripData;
-
-	if (!tripData.transportation?.data?.length) {
-		const transport = await getTransportation(DOCUMENT_ID);
-		tripData.transportation = {
-			data: transport.legs || [],
-			viewMode: transport.settings?.viewMode || 'simple',
-		};
-	}
-
-	if (!tripData.accommodations?.length) {
-		tripData.accommodations = await getAccommodations(DOCUMENT_ID);
-	}
-
-	if (!tripData.itinerary?.length) {
-		tripData.itinerary = await getItinerary(DOCUMENT_ID);
-	}
-
-	return tripData;
-}
-
-async function getMergedTripObject(tripData) {
-	// After migration, transportation/accommodations live in subcollections.
-	// Fetch them if not already embedded (old format compatibility).
-	if (!tripData.transportation?.data?.length) {
-		const transport = await getTransportation(DOCUMENT_ID);
-		tripData.transportation = {
-			data: transport.legs || [],
-			viewMode: transport.settings?.viewMode || 'simple',
-		};
-	}
-
-	for (let i = 0; i < tripData.transportation.data.length; i++) {
-		const id = tripData.transportation.data[i].id;
-		tripData.transportation.data[i].reservation =
-			FIRESTORE_PROTECTED_DATA.transportation?.[id]?.reservation || '';
-		tripData.transportation.data[i].link =
-			FIRESTORE_PROTECTED_DATA.transportation?.[id]?.link || '';
-	}
-
-	if (!tripData.accommodations?.length) {
-		tripData.accommodations = await getAccommodations(DOCUMENT_ID);
-	}
-
-	for (let i = 0; i < tripData.accommodations.length; i++) {
-		const id = tripData.accommodations[i].id;
-		tripData.accommodations[i].reservation =
-			FIRESTORE_PROTECTED_DATA.accommodations?.[id]?.reservation || '';
-		tripData.accommodations[i].link = FIRESTORE_PROTECTED_DATA.accommodations?.[id]?.link || '';
-	}
-
-	// After migration 13, itinerary lives in trips/{tripId}/itinerary subcollection.
-	if (!tripData.itinerary?.length) {
-		tripData.itinerary = await getItinerary(DOCUMENT_ID);
-	}
-
-	return tripData;
 }
 
 /** Initialize date range picker components on the edit trip page */

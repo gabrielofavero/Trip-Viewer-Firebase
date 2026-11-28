@@ -266,46 +266,6 @@ export function hideParentIfNoChildren(category) {
 	}
 }
 
-export function removeEmptyChild(category) {
-	let itens = [];
-
-	switch (category) {
-		case 'restaurants':
-		case 'snacks':
-		case 'nightlife':
-		case 'tourism':
-		case 'shopping':
-		case 'lineup':
-			itens = [`${category}-name`];
-			break;
-		case 'transportation':
-			itens = ['departure-point', 'arrival-point'];
-			break;
-		case 'accommodations':
-			itens = [`${category}-name`, `${category}-address`];
-			break;
-		case 'gallery':
-			itens = [`${category}-title`, `link-${category}`];
-			break;
-	}
-
-	if (itens.length > 0) {
-		const j = getFirstJ(`${category}-box`);
-		if (j && !hasUserData(itens, j)) {
-			removeChildWithValidation(category, j);
-		}
-	}
-
-	function hasUserData(itens, j) {
-		for (const item of itens) {
-			if (getID(`${item}-${j}`).value) {
-				return true;
-			}
-		}
-		return false;
-	}
-}
-
 export function getIDs(divID) {
 	const ids = [];
 	for (const item of divID.split('-')) {
@@ -405,8 +365,9 @@ export function getCategoryID(type, j) {
 }
 
 export function getOrCreateCategoryID(type, j) {
-	const currentID = getID(`${type}-id-${j}`).value;
-	return currentID ? currentID : getCategoryID(type, j);
+	const input = getID(`${type}-id-${j}`);
+	if (!input.value) input.value = getCategoryID(type, j);
+	return input.value;
 }
 
 // URL Utils

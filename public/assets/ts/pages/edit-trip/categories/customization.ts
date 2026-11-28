@@ -8,11 +8,18 @@ export function setCurrentLight(val) {
 }
 
 export function loadCustomizationImageData(value, id) {
-	if (value && typeof value === 'string') {
-		getID(id).value = value;
-	} else if (value && value.link) {
-		getID(id).value = value.link;
-	}
+	getID(id).value = getCustomizationImageUrl(value);
+}
+
+export function readCustomizationImageData(id: string, saved) {
+	const value = getID(id).value;
+	return saved && typeof saved === 'object' && value === getCustomizationImageUrl(saved)
+		? saved
+		: value;
+}
+
+function getCustomizationImageUrl(value): string {
+	return typeof value === 'string' ? value : value?.link || value?.url || '';
 }
 
 function imageDataIncludes(value, includes) {

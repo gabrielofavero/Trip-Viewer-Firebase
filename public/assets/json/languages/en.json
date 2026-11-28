@@ -839,6 +839,7 @@
 				"success": "Document saved successfully",
 				"error": "Your document cound't be saved due to an unknown error",
 				"no_new_data": "No new data was detected in the document",
+				"conflict": "Someone saved a newer version. Your edits are still here. Open the latest version in another tab to review it before reapplying your changes.",
 				"unknown": "An error occurred while checking the document for changes",
 				"main": "Main saving action",
 				"user": "User saving action",

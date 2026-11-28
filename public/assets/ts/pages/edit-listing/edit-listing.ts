@@ -17,7 +17,7 @@ import {
 	getURLParam,
 	setRequired,
 } from '../../utils/dom.js';
-import { deleteUserObjectDB, deleteDocument, getPermissions, getSingleData, getUserDestinationSummaries, COLLECTION, SUBCOLLECTION } from '../../data/firebase/database.js';
+import { deleteUserObjectDB, deleteDocument, getPermissions, get, getUserDestinationSummaries, COLLECTION, SUBCOLLECTION } from '../../data/firebase/database.js';
 import { getUserData, getUID, setUserData } from '../../data/firebase/auth.js';
 import { seedDestinationFolders } from '../../data/services/destination-folders.service.js';
 import {
@@ -26,7 +26,7 @@ import {
 	loadLogoSelector,
 	setPermissions,
 } from '../../data/firebase/storage.js';
-import { hasUnsavedChanges, snapshotFormState } from '../../ui/fields.js';
+import { hasStagedChanges, hasUnsavedChanges, snapshotFormState } from '../../ui/fields.js';
 import { loadEditModule, searchDestinationsListenerAction } from '../../theme/visibility.js';
 import { translate } from '../../i18n/translation.js';
 import { displayFullMessage, MESSAGE_PROPERTIES, registerActions } from '../../utils/messages.js';
@@ -86,10 +86,9 @@ export async function loadEditListingPage() {
 
 	loadEventListeners();
 	buildColorPresets();
+	enhanceAllColorPickers();
 	stopLoadingScreen();
 	snapshotFormState();
-
-	enhanceAllColorPickers();
 
 	$('body').css('overflow', 'auto');
 
@@ -119,7 +118,7 @@ function loadEventListeners() {
 	getID('destinations-search').addEventListener('input', () => searchDestinationsListenerAction());
 
 	window.addEventListener('beforeunload', (event) => {
-		if (hasUnsavedChanges() && !SUCCESSFUL_SAVE) {
+		if ((hasUnsavedChanges() || hasStagedChanges()) && !SUCCESSFUL_SAVE) {
 			event.preventDefault();
 			event.returnValue = translate('messages.exit_confirmation');
 		}
@@ -131,7 +130,7 @@ async function carregarListagem() {
 	getID('delete-text').style.display = 'block';
 	startLoadingScreen();
 
-	setState(await getSingleData('listings'));
+	setState(await get(`${COLLECTION.LISTINGS}/${DOCUMENT_ID}`, false));
 
 	await loadListData(getState());
 	stopLoadingScreen();
@@ -142,6 +141,7 @@ async function buildListObject() {
 	setFirestoreNewData({
 		sharing: await buildSharingObject(),
 		colors: {
+			...getState().colors,
 			active: getID('colors-enabled').checked,
 			light: getID('light-color').value,
 			dark: getID('dark-color').value,
@@ -153,6 +153,7 @@ async function buildListObject() {
 		subtitle: getID('subtitle').value,
 		title: getID('title').value,
 		version: {
+			...getState().version,
 			lastUpdated: new Date().toISOString(),
 			showInDestinations: getID('show-in-destinations').checked,
 		},

@@ -1,4 +1,3 @@
-import { getState } from '../../../../data/state.js';
 import { getID } from '../../../../utils/dom.js';
 import { translate } from '../../../../i18n/translation.js';
 import { closeMessage, displayMessage } from '../../../../utils/messages.js';
@@ -7,7 +6,7 @@ import { requestPin } from '../../../../utils/pin.js';
 import { get } from '../../../../data/firebase/database.js';
 import { setSuccessfulSave } from '../../edit-trip.js';
 import { DOCUMENT_ID, SUCCESSFUL_SAVE } from '../../../../data/state.js';
-import { FIRESTORE_NEW_DATA } from '../../../../data/state.js';
+import { markStagedChanges } from '../../../../ui/fields.js';
 
 export var PIN = {
 	current: '',
@@ -18,28 +17,13 @@ export const confirmAction = 'reconfirmPin()';
 
 export async function loadPinData() {
 	// This data can only be fetch by the owner of the document
-	const pinObject = await get(`protected/${DOCUMENT_ID}`, true, true);
+	const pinObject = await get(`protected/${DOCUMENT_ID}`, false, true);
 
 	if (!pinObject || !pinObject.pin) {
 		return;
 	}
 
 	PIN.current = pinObject.pin;
-}
-
-export function getNewPinObject() {
-	return PIN.new ? { pin: PIN.new, sharing: FIRESTORE_NEW_DATA.sharing } : {};
-}
-
-export function isDataUnprotected() {
-	return getCurrentPreferencePIN() === 'no-pin';
-}
-
-export function hasCurrentProtectedViagens() {
-	return (
-		(getState().transportation?.data ?? []).some((t) => t.reservation || t.link) ||
-		(getState().accommodations ?? []).some((h) => h.reservation || h.link)
-	);
 }
 
 export function getCurrentPreferencePIN() {
@@ -92,6 +76,7 @@ export function reconfirmPin() {
 export function validatePin(pin) {
 	if (getID('pin-code').innerText === pin) {
 		PIN.new = pin;
+		markStagedChanges();
 		closeMessage();
 		getID('request-pin').innerText = translate('trip.basic_information.pin.change');
 	} else {
