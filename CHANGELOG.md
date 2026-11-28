@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.29.5] - 2026-11-28
+
+- 🐞 **B248:** Preserve data across edit page saves
+
 ## [2.29.4] - 2026-11-27
 - 🐞 **B246:** Preserve independent accommodation template snapshots
 - 📈 **M259:** Unify template imports behind concise icons
