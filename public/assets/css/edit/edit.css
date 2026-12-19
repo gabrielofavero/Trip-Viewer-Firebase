@@ -2198,6 +2198,10 @@
 	display: grid;
 	grid-template-columns: 1fr;
 	gap: 4px;
+	max-height: min(360px, 60vh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	-webkit-overflow-scrolling: touch;
 }
 @media (min-width: 640px) {
 	.destinations-folder.expanded .destinations-folder-body,

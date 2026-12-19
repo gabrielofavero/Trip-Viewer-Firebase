@@ -94,6 +94,7 @@ npm run dev:prd    # firebase use prd first (trip-viewer-prd)
 - 🐞 **B245:** Fix misleading offline dialog and retry buttons
 - 🐞 **B246:** Preserve independent accommodation template snapshots
 - 📈 **M259:** Unify template imports behind concise icons
+- 🐞 **B247:** Enable scrolling inside destination folders
 - 🐞 **B248:** Preserve data across edit page saves
 
 ### September 2026

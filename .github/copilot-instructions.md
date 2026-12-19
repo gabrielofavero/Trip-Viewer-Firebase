@@ -26,6 +26,11 @@ All project-specific skills are located in `.github/skills/` and must be discove
 
 Honor each skill's `applyTo` scope. For task-scoped skills without `applyTo`, select them from the task itself. Read `ntfy-notifications` at the start of every task.
 
+## Local build and scratch cleanup
+
+Follow the [local cleanup policy](../copilot-instructions.md#local-build-and-scratch-cleanup)
+for builds, emulator runs, and diagnostics.
+
 ## Operational constraints
 
 - **🚫 EMULATOR-ONLY. NEVER PRD/REAL DATA.** Always run/validate against the local Firebase emulator stack (`npm run dev`, tab shows `[LOCAL]`). Never use `npm run dev:prd`, `--use-emulator false`, `firebase serve`, or any real-project data path for agent-driven work unless the user explicitly asks for production work. If a page tab shows `[LOCAL PRD]`, it is the PRD build — rebuild in emulator mode (`node scripts/build/build.js --use-emulator true`) and reload before proceeding.

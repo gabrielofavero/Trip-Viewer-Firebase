@@ -95,6 +95,16 @@ npm run readme           # Update task counts + version
 node scripts/dev/query-firestore.js --list-collections   # Query emulator
 ```
 
+## Local build and scratch cleanup
+
+- Check the workspace and system temp drives before large builds or emulator
+  runs. Reuse standard output paths and prune superseded local builds after
+  verification. Keep packages reserved for release or rollback.
+- After success, failure, or cancellation, remove the run's disposable export
+  copies, test profiles, logs, and generated agent files from ignored output
+  and project-owned system temp paths. Preserve source and user data, emulator
+  fixtures, required backups, credentials, and evidence needed for open work.
+
 ## Coding Rules
 
 1. Use `COLLECTION.TRIPS` constants, never hardcoded collection names
