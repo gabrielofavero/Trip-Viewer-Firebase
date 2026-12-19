@@ -27,8 +27,17 @@ export function loadSummary() {
 	setTable('summary-duringTrip', duringTripExpenses.items, duringTripExpenses.total);
 
 	const travelerExpenses = EXPENSES_CONVERTED[CURRENT_CURRENCY]['expensesTravelers'].summary;
-	getID(`summary-expensesTravelers-title`).innerHTML = getTitleWithIcon('trip.travelers.title');
-	setTable('summary-expensesTravelers', travelerExpenses.items, travelerExpenses.total);
+	const summaryTravelers = getID('summary-expensesTravelers');
+	// A single traveler's "Travelers" card would just repeat their own total,
+	// so only show the per-traveler summary when there are at least two.
+	if (travelerExpenses.items.length > 1) {
+		getID(`summary-expensesTravelers-title`).innerHTML = getTitleWithIcon('trip.travelers.title');
+		setTable('summary-expensesTravelers', travelerExpenses.items, travelerExpenses.total);
+	} else {
+		if (summaryTravelers) summaryTravelers.style.display = 'none';
+		const summaryTravelersTable = getID('summary-expensesTravelers-table');
+		if (summaryTravelersTable) summaryTravelersTable.innerHTML = '';
+	}
 }
 
 function loadChartSummary() {

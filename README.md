@@ -58,6 +58,10 @@ npm run dev:prd    # firebase use prd first (trip-viewer-prd)
 
 ## Done
 
+### December 2026
+
+- 📈 **M260:** Hide single-traveler card on expenses summary
+
 ### November 2026
 
 - 🏆 **F208:** Add destination-feeding skill with image pipeline
