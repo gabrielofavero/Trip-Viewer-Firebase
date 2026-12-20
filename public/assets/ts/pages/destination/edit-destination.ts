@@ -10,7 +10,7 @@ import {
 	validateMediaLink,
 } from '../../ui/fields.js';
 import { closeMessage, displayMessage, displayPrompt } from '../../utils/messages.js';
-import { update } from '../../data/firebase/database.js';
+import { COLLECTION, update } from '../../data/services/destination.service.js';
 import { getUID } from '../../data/firebase/auth.js';
 import { getRatingClass } from './categories.js';
 import { getRatingIcon } from './categories.js';
@@ -276,8 +276,12 @@ async function saveEdit(j, isNew = false) {
 	const originalItem = isNew ? {} : getItem(id);
 	const mapLinks = readMapLinksEditor(getEntryMapLinksRefs('edit', j));
 	const item = {
+		// Like edit-trip's item builders, overlay form edits on the saved entry.
+		// Images, travel data, Places metadata and future fields have no inputs here.
+		...originalItem,
 		createdAt: originalItem?.createdAt || new Date().toISOString(),
 		description: {
+			...(typeof originalItem?.description === 'object' ? originalItem.description : {}),
 			en: getID(`edit-description-en-${j}`).value,
 			pt: getID(`edit-description-pt-${j}`).value,
 		},
@@ -287,7 +291,7 @@ async function saveEdit(j, isNew = false) {
 		media: getID(`edit-media-${j}`).value,
 		name: getID(`edit-name-${j}`).value,
 		rating: getID(`edit-rating-${j}`).value,
-		isNew: isNew ? true : originalItem.isNew,
+		isNew: isNew ? true : originalItem?.isNew ?? false,
 		regions: getRegionPills(`edit-regions-${j}`),
 		price: getValue('price', j),
 		website: getID(`edit-website-${j}`).value,
@@ -296,6 +300,10 @@ async function saveEdit(j, isNew = false) {
 	if (mapLinks.mapsPerRegion) {
 		(item as any).mapsPerRegion = true;
 		(item as any).regionMaps = mapLinks.regionMaps || {};
+	} else {
+		// Switching to one map explicitly retires the per-region configuration.
+		delete item.mapsPerRegion;
+		delete item.regionMaps;
 	}
 
 	if (!item.name) {
@@ -308,7 +316,7 @@ async function saveEdit(j, isNew = false) {
 		item.media = await normalizeTikTokLink(item.media);
 	}
 
-	const docPath = `destinations/${DOCUMENT_ID}`;
+	const docPath = `${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`;
 	const [, plannedResult] = await Promise.all([
 		update(docPath, { [`${ACTIVE_CATEGORY}.${id}`]: item }),
 		setPlannedDestination(id, j),
@@ -345,7 +353,7 @@ export async function deleteEdit(id) {
 	closeMessage();
 	startLoadingScreen();
 
-	await update(`destinations/${DOCUMENT_ID}`, {
+	await update(`${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`, {
 		[`${ACTIVE_CATEGORY}.${id}`]: firebase.firestore.FieldValue.delete(),
 	});
 

@@ -63,6 +63,7 @@ npm run dev:prd    # firebase use prd first (trip-viewer-prd)
 - 📈 **M260:** Hide single-traveler card on expenses summary
 - 🏆 **F212:** Add Distance from accomodation attributes to destination
 - 🐞 **B249:** Show import buttons when enabling modules
+- 🐞 **B250:** Preserve destination item fields on save
 
 ### November 2026
 
