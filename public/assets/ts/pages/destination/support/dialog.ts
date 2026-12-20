@@ -6,20 +6,21 @@
 // Also hosts the in-place editor: `openDestinationEditor` swaps the dialog body
 // for the edit form (`getEditHTML`) while keeping the media area intact.
 
-import { getID, getDestinationTitle } from '../../../utils/dom.js';
+import { destroyMapLinksEditor } from '../../../ui/map-links-editor.js';
+import { getDestinationTitle, getID } from '../../../utils/dom.js';
 import {
-	animateDialogOpen,
 	animateDialogClose,
+	animateDialogOpen,
 	DIALOG_LEAVE_CLASS,
 } from '../../../utils/messages.js';
-import { destroyMapLinksEditor } from '../../../ui/map-links-editor.js';
 import { getPlanned } from '../categories.js';
 import { getDestinationID, getItem } from '../mount.js';
-import { getDestinationsAccordionBodyHTML, getEditHTML } from './content.js';
+import { getDialogScoreBadgeHTML, getTravelLineHTML } from './card.js';
 import { getDialogActionsHTML } from './card-actions.js';
 import { isOwner } from './card-edit.js';
-import { getDialogScoreBadgeHTML } from './card.js';
-import { getDialogMediaHTML, openDialogMedia, closeDialogMedia } from './card-media.js';
+import { closeDialogMedia, getDialogMediaHTML, openDialogMedia } from './card-media.js';
+import { getDestinationsAccordionBodyHTML, getEditHTML } from './content.js';
+import { getTripTravelLineInfo } from './trip-travel.js';
 
 let OPEN_J: number | null = null;
 let OPEN_ID: string | null = null;
@@ -194,7 +195,10 @@ function renderDialog({ j, id, item, mode }) {
 }
 
 function getDialogViewHTML({ j, id, item, planned }) {
+	// Trip-enriched travel line sits right under the dialog title (view mode
+	// only; the in-place edit form replaces the body and returns on cancel).
 	return `
+        ${getTravelLineHTML(id, getTripTravelLineInfo(id))}
         ${getDestinationsAccordionBodyHTML({ j, item, planned, editBtn: false, values: undefined as any, currency: undefined as any })}
         ${getDialogActionsHTML(item)}`;
 }
@@ -213,14 +217,14 @@ function showDialog(): void {
 
 // ======= Overlay click + Escape to close =======
 
-document.addEventListener('click', function (e: MouseEvent) {
+document.addEventListener('click', (e: MouseEvent) => {
 	const target = e.target as HTMLElement;
 	if (target.classList.contains('dialog-overlay') && target.id === 'destination-dialog') {
 		closeDestinationDialog();
 	}
 });
 
-document.addEventListener('keydown', function (e) {
+document.addEventListener('keydown', (e) => {
 	const dialog = getID('destination-dialog');
 	if (e.key === 'Escape' && dialog && dialog.style.display === 'flex') {
 		closeDestinationDialog();

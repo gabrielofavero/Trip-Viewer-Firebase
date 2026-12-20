@@ -1,10 +1,10 @@
-// ======= Destination Page — Trip Travel Context (P4) =======
+// ======= Destination Page — Trip Travel Context =======
 // Resolves the current trip's association on the destination document and
-// exposes the per-entry card line ("15 min from Hotel by Walk (900 m)").
+// exposes the per-entry dialog travel line ("15 min from Hotel by Walk (900 m)").
 // Active only when the page was mounted with a tripId, the trip shares enriched
 // destination data (`enrichedDestinations !== false`) and the destination has a
 // link for that trip. Outside a trip (standalone page) everything is null →
-// cards render exactly like before.
+// the page renders exactly like before.
 // See docs/implementation-plans/20261219-enriched-destination-data.md (P4).
 
 import { FIRESTORE_DESTINATIONS_DATA, getState } from '../../../data/state.js';
@@ -17,14 +17,14 @@ import {
 } from '../../../models/trip-travel.model.js';
 import { ACTIVE_CATEGORY } from '../categories.js';
 
-export interface CardTravelInfo {
+export interface TravelLineInfo {
 	text: string;
 	optionCount: number;
 }
 
 let ACTIVE_TRIP_ID = '';
 let ACTIVE_TRIP_LINK: DestinationTripLink | null = null;
-/** Card switch selection per `${category}:${entryId}` — resets on page load/mount. */
+/** Dialog switch selection per `${category}:${entryId}` — resets on page load/mount. */
 let SELECTED_OPTION_INDEX: Record<string, number> = {};
 
 /** Loads the travel context for a mount. An empty tripId clears it (standalone page). */
@@ -74,11 +74,11 @@ function getSelectedIndex(entryId: string, optionCount: number): number {
 }
 
 /**
- * Card line info for an entry — `null` when the page has no trip context, the
- * trip hides enrichment, there is no association/travel data for the entry, or
- * the accommodation name is missing (nothing readable to show).
+ * Dialog travel line info for an entry — `null` when the page has no trip
+ * context, the trip hides enrichment, there is no association/travel data for
+ * the entry, or the accommodation name is missing (nothing readable to show).
  */
-export function getTripTravelCardInfo(entryId: string): CardTravelInfo | null {
+export function getTripTravelLineInfo(entryId: string): TravelLineInfo | null {
 	if (!ACTIVE_TRIP_LINK) return null;
 	const options = entryOptions(entryId);
 	if (!options.length) return null;
@@ -90,8 +90,8 @@ export function getTripTravelCardInfo(entryId: string): CardTravelInfo | null {
 
 /**
  * Advances to the next registered option (ascending-distance order — resolved
- * decision 8) and updates the card's travel line in place. No-op when fewer
- * than 2 options exist.
+ * decision 8) and updates the rendered travel line for the entry in place
+ * (the detail dialog). No-op when fewer than 2 options exist.
  */
 export function cycleCardTravel(entryId: string): void {
 	if (!ACTIVE_TRIP_LINK) return;
@@ -103,7 +103,8 @@ export function cycleCardTravel(entryId: string): void {
 	const text = getTravelCardText(ACTIVE_TRIP_LINK, options[next]);
 	if (!text) return;
 
-	const card = document.querySelector<HTMLElement>(`.dest-card[data-id="${entryId}"]`);
-	const textEl = card?.querySelector<HTMLElement>('.dest-card-travel-text');
-	if (textEl) textEl.textContent = text;
+	const textEls = document.querySelectorAll<HTMLElement>(
+		`.dest-card-travel[data-entry-id="${entryId}"] .dest-card-travel-text`,
+	);
+	for (const textEl of textEls) textEl.textContent = text;
 }

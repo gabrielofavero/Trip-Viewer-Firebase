@@ -37,7 +37,6 @@ import { sort } from './support/sort-and-filter/sort.js';
 import { loadSortAndFilter, resetSortAndFilterCache } from './support/sort-and-filter/sort-and-filter.js';
 import { getTripData, loadPlannedDestination, PLANNED_DESTINATION } from './support/trip.js';
 import {
-	getTripTravelCardInfo,
 	loadTripTravelContext,
 	refreshTripTravelContext,
 } from './support/trip-travel.js';
@@ -301,7 +300,6 @@ function getGrid(): LazyGrid | null {
 				item: entry.item,
 				j: entry.j,
 				planned: getPlanned(entry.id),
-				travel: getTripTravelCardInfo(entry.id),
 			}),
 		8,
 		(entry) => entry.item?.name || '',

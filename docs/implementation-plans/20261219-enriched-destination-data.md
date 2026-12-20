@@ -1,8 +1,8 @@
 # Enriched Destination Data Linked to a Trip
 
 - **Date:** 2026-12-19
-- **Status:** Implementing — P0–P8 delivered (2026-12-19); decisions resolved
-- **Scope:** Destination document ↔ trip associations, per-entry travel info (distance / duration / transport), trip editor enrichment toggle, destination page card info + travel sort/filter, test-data pipeline (prod backup → local → feed → local backup → post-deploy prod restore)
+- **Status:** Implementing — P0–P8 delivered (2026-12-19); decisions resolved (decision 7 revised 2026-12-19: travel line in the detail dialog only — removed from cards)
+- **Scope:** Destination document ↔ trip associations, per-entry travel info (distance / duration / transport), trip editor enrichment toggle, destination page detail-dialog travel info + travel sort/filter, test-data pipeline (prod backup → local → feed → local backup → post-deploy prod restore)
 - **Backlog ticket:** F212 (reserved — next Feature ID; add to README when implemented)
 
 ## Viability verdict
@@ -95,7 +95,7 @@ interface Trip {
 }
 ```
 
-- `enrichedDestinations === false` hides the trip's travel info on the destination page (card line + travel sort/filter) while keeping the destination document data intact.
+- `enrichedDestinations === false` hides the trip's travel info on the destination page (detail-dialog travel line + travel sort/filter) while keeping the destination document data intact.
 
 - Not mirrored in `tripSummaries` and not a form of cache for the destination page (the page reads the destination document + the association link, which already carries `accommodationName`).
 - The auto-link write on trip save touches only `associatedTrips` on the destination document (no `version` bump there, so summaries never go stale).
@@ -230,7 +230,7 @@ flowchart TD
 - **Mount (`mount.ts`):** call `loadTripTravelContext(opts.tripId)`; pass `travel: getTripTravelCardInfo(entry.id)` in the `LazyGrid` render callback. Reset `SORT_OPTIONS`/`FILTER_OPTIONS` caches + travel context on every mount (view lightbox remounts the component).
 - **Listeners (`event-listeners.ts`):** register `'cycle-card-travel'`.
 - **CSS (`destination.css`):** `.dest-card-travel` (small muted text, wraps up to 2 lines), `.dest-card-travel-switch` (inline icon button, theme/neutral tokens, touch-friendly), dark-mode + standalone untouched (element not rendered).
-- **Dialog:** not changed (cards only — resolved decision 7).
+- **Dialog (only surface):** shows the travel line under the title in view mode — updated 2026-12-19 after testing feedback (originally on cards, briefly cards + dialog; final: dialog only, the card travel line was removed — see resolved decision 7): `dialog.ts` `getDialogViewHTML` reuses `getTravelLineHTML` + `getTripTravelLineInfo`; `.dest-card-travel` carries `data-entry-id` so `cycleCardTravel()` updates the rendered line; the in-place edit form still replaces the body and the line returns on cancel.
 - **Delivered:** new `pages/destination/support/trip-travel.ts` (`loadTripTravelContext`, `refreshTripTravelContext`, `hasTripTravelContext`, `getTripTravelCardInfo`, `cycleCardTravel`; selection keyed `${category}:${entryId}`, defaults to shortest distance — `getEntryTravelOptions` is already sorted asc; gated by `isTripEnrichmentEnabled(getState())`), `mount.ts` calls `loadTripTravelContext(opts.tripId)` after `setState(tripData)`, passes `travel` in the `LazyGrid` render callback and refreshes the travel context in `refreshDestination()`; `card.ts` `getDestinationCardHTML({ ..., travel })` + `getCardTravelHTML` (escape helpers added; switch button only when `optionCount > 1`); `event-listeners.ts` registers `'cycle-card-travel'`; `destination.css` `.dest-card-travel` / `-text` / `-switch` (theme + neutral tokens, `--bg-tertiary` hover, dark-mode inherited); en/pt key `destination.tripTravel.switch`. Deviations: the switch icon is an inline SVG (Material `swap_horiz` path) instead of an Iconify icon, so the build keeps its 127-icon bundle untouched. `SORT_OPTIONS`/`FILTER_OPTIONS` cache reset on remount moved to P5, where travel sort/filter options are added to those caches.
 
 ### P5 — Destination page: travel sort & filter
@@ -346,7 +346,7 @@ Run **only after the user deploys and gives explicit go-ahead**:
 4. **Distance units:** include `ft`; metric first — order `m, km, mi, yd, ft`.
 5. **Trip-save auto-link with 2+ hotels:** leave the accommodation empty; the destination editor asks later.
 6. **Unchecking the trip checkbox:** keep the data but hide it on the destination page for that trip. Add an unchecked-by-default checkbox in destination basic information to delete travel info no longer being used.
-7. **Card display:** cards only (not the detail dialog).
+7. **Display surface:** the internal place detail dialog (view mode) **only** — NOT the destination cards (revised 2026-12-19 after testing feedback; originally cards, briefly cards + dialog, final dialog only). The switch cycles options ascending by distance.
 8. **Switch order:** cycle options in ascending distance order (default = shortest distance); selection resets on page reload.
 9. **Shared/foreign-owned trips:** out of scope — owner's trips only.
 

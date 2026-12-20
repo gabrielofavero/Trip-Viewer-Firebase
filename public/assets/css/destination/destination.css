@@ -993,7 +993,8 @@ h1::after {
 	overflow: hidden;
 }
 
-/* Trip-enriched travel line (P4) — "15 min from Hotel by Walk (900 m)" */
+/* Trip-enriched travel line (P4) — "15 min from Hotel by Walk (900 m)".
+   Rendered inside the destination detail dialog (the cards do not show it). */
 .dest-card-travel {
 	display: flex;
 	align-items: flex-start;
@@ -1167,6 +1168,25 @@ h1::after {
 --------------------------------------------------------------*/
 .destination-dialog-card {
 	max-width: 520px;
+}
+
+/* Trip-enriched travel line inside the detail dialog — slightly larger since
+   the dialog title is 20px (reuses the generic .dest-card-travel classes) */
+#destination-dialog .dest-card-travel {
+	margin-bottom: 14px;
+	font-size: 0.9375rem;
+	gap: 8px;
+}
+
+#destination-dialog .dest-card-travel-switch {
+	width: 28px;
+	height: 28px;
+	margin: -3px -4px 0 0;
+}
+
+#destination-dialog .dest-card-travel-switch svg {
+	width: 17px;
+	height: 17px;
 }
 
 /* Neutral themed close button (same as index detail dialogs) */

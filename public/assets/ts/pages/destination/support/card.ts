@@ -8,28 +8,22 @@ import { getRatingTranslation } from '../../../models/destination.model.js';
 import { getDestinationTitle } from '../../../utils/dom.js';
 import { getRatingClass } from '../categories.js';
 import { getCardImageHTML } from './card-media.js';
+import type { TravelLineInfo } from './trip-travel.js';
 
 const RATINGS = ['1', '2', '3', '4', '5'];
 
 const SWITCH_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>`;
-
-interface CardTravelInfo {
-	text: string;
-	optionCount: number;
-}
 
 export function getDestinationCardHTML({
 	j,
 	id,
 	item,
 	planned = '',
-	travel = null,
 }: {
 	j: number;
 	id: string;
 	item: any;
 	planned?: string;
-	travel?: CardTravelInfo | null;
 }) {
 	return `
         <div class="dest-card" id="destinations-card-${j}" data-id="${id}" data-index="${j}" data-action="open-destination-dialog">
@@ -37,24 +31,25 @@ export function getDestinationCardHTML({
             ${getCardBadgesHTML({ item, planned })}
             <div class="dest-card-body">
                 <div class="dest-card-title">${getDestinationTitle(item)}</div>
-                ${getCardTravelHTML(id, travel)}
             </div>
         </div>`;
 }
 
 /**
- * Trip-enriched travel line under the card title, e.g.
- * "15 min from Hotel X by Walk (900 m)". Empty when there is nothing to show
- * (standalone page, no travel data for the entry, or no accommodation name).
- * The switch icon only renders when the entry has 2+ registered options.
+ * Trip-enriched travel line, e.g. "15 min from Hotel X by Walk (900 m)",
+ * rendered inside the destination detail dialog (view mode). Empty when there
+ * is nothing to show (standalone page, no travel data for the entry, or no
+ * accommodation name). The switch icon only renders when the entry has 2+
+ * registered options. `data-entry-id` lets `cycleCardTravel()` update the
+ * rendered line in place.
  */
-export function getCardTravelHTML(id: string, travel: CardTravelInfo | null): string {
+export function getTravelLineHTML(id: string, travel: TravelLineInfo | null): string {
 	if (!travel?.text) return '';
 	const switchButton =
 		travel.optionCount > 1
 			? `<button type="button" class="dest-card-travel-switch" data-action="cycle-card-travel" data-stop-propagation data-id="${escapeAttr(id)}" title="${escapeAttr(translate('destination.tripTravel.switch'))}" aria-label="${escapeAttr(translate('destination.tripTravel.switch'))}">${SWITCH_ICON_SVG}</button>`
 			: '';
-	return `<div class="dest-card-travel"><span class="dest-card-travel-text">${escapeHtml(travel.text)}</span>${switchButton}</div>`;
+	return `<div class="dest-card-travel" data-entry-id="${escapeAttr(id)}"><span class="dest-card-travel-text">${escapeHtml(travel.text)}</span>${switchButton}</div>`;
 }
 
 /**
