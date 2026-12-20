@@ -22,6 +22,7 @@ import {
 } from './categories/itinerary-module/itinerary-module.js';
 import { getExcludedAutoKeys } from './categories/itinerary-module/inner-itinerary/auto-excluded.js';
 import { getDestinationsArray } from './categories/destination.js';
+import { writeDestinationTripLinks } from './categories/destination-enrichment.js';
 import {
 	getAccommodationArray,
 	getProtectedAccommodationObject,
@@ -140,6 +141,8 @@ async function getTripObjectFull(protectedReservationCodes = false) {
 		visibility: getVisibilityObject(),
 		pin: getCurrentPreferencePIN(),
 		itineraryAutoExcluded: getExcludedAutoKeys(),
+		enrichedDestinations:
+			getID<HTMLInputElement>('enriched-destinations-enabled')?.checked !== false,
 		templateId: '',
 	};
 }
@@ -370,7 +373,12 @@ export async function setTripData() {
 	const type = 'trips';
 	const checks = [validatePinField];
 	const dataBuildingFunctions = [buildTripObject, buildExpensesObject];
-	const batchFunctions = [setProtectedDataAndExpenses, writeTripSubcollections, writeQueuedPeople];
+	const batchFunctions = [
+		setProtectedDataAndExpenses,
+		writeTripSubcollections,
+		(ops) => writeDestinationTripLinks(ops, FIRESTORE_ACCOMMODATIONS_NEW_DATA),
+		writeQueuedPeople,
+	];
 
 	const saved = await setDocument({ type, checks, dataBuildingFunctions, batchFunctions, originalData: publicTripData });
 

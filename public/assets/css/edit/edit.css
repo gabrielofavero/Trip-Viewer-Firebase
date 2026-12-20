@@ -421,6 +421,171 @@
 	line-height: 1.4;
 }
 
+/* Associated trips (edit destination basic information) */
+#associated-trips-empty {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	white-space: normal;
+}
+
+#associated-trips-empty .iconify {
+	flex-shrink: 0;
+	margin-top: 2px;
+	font-size: 1.1em;
+	color: var(--text-muted);
+}
+
+#associated-accommodation-row > input {
+	margin-top: 8px;
+}
+
+/* Trip travel (edit destination — per-entry accordion, P2) */
+.trip-travel-section {
+	margin-top: 20px;
+	padding-top: 16px;
+	border-top: 1px solid var(--border-color);
+}
+
+.trip-travel-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-weight: 600;
+	font-size: 0.875rem;
+	cursor: pointer;
+	transition:
+		background var(--transition-fast),
+		border-color var(--transition-fast);
+	white-space: normal;
+	text-align: left;
+}
+
+.trip-travel-toggle:hover {
+	background: var(--box-color-hover);
+}
+
+.trip-travel-toggle .iconify {
+	transition: transform var(--transition-fast);
+}
+
+.trip-travel-toggle.is-expanded .iconify {
+	transform: rotate(180deg);
+}
+
+.trip-travel-groups {
+	margin-top: 10px;
+}
+
+.trip-travel-group + .trip-travel-group {
+	margin-top: 14px;
+}
+
+.trip-travel-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.trip-travel-group-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.8125rem;
+	color: var(--text-secondary);
+}
+
+.trip-travel-group-title {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.trip-travel-group-sep {
+	color: var(--text-muted);
+}
+
+.trip-travel-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.trip-travel-row {
+	display: grid;
+	grid-template-columns: minmax(120px, 1.2fr) minmax(90px, 0.8fr) minmax(120px, 1fr) auto;
+	gap: 8px;
+	align-items: center;
+}
+
+.trip-travel-distance {
+	display: grid;
+	grid-template-columns: 1fr 68px;
+	gap: 6px;
+}
+
+.trip-travel-row input,
+.trip-travel-row select {
+	width: 100%;
+	min-height: 42px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	border: 1.5px solid var(--border-color);
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-size: 0.875rem;
+}
+
+.trip-travel-row input:focus,
+.trip-travel-row select:focus {
+	outline: none;
+	border-color: var(--theme-color);
+}
+
+.trip-travel-remove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background: var(--bg-secondary);
+	color: var(--text-muted);
+	cursor: pointer;
+	transition:
+		color var(--transition-fast),
+		background var(--transition-fast);
+}
+
+.trip-travel-remove:hover {
+	color: var(--text-primary);
+	background: var(--box-color-hover);
+}
+
+.trip-travel-add {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+@media (max-width: 767px) {
+	.trip-travel-row {
+		grid-template-columns: 1fr;
+	}
+
+	.trip-travel-remove {
+		width: 100%;
+	}
+}
+
 .edit-page-content section p:last-child {
 	margin-bottom: 0;
 }

@@ -15,6 +15,7 @@ import { getOtherPriceVisibility, loadCurrencySelects, PRICE_OPTIONS } from './c
 import { DESTINATION_IMAGES, renderDestinationImageCarousel } from './categories/image.js';
 import { addDestinationsListeners } from './edit-destination.js';
 import { addListenerToRemoveDestination } from './edit-destination.js';
+import { initEntryTripTravel } from './categories/trip-travel.js';
 
 /**
  * "Fetch Info With Maps" button for an entry (Places API, P4). Rendered at the
@@ -261,6 +262,7 @@ export function addRestaurants() {
 	registerRegionSelect(`restaurants-region-select-${j}`, `restaurants-region-${j}`);
 	placeRegionBeforeMap(category, j);
 	initEntryMapLinks(category, j);
+	initEntryTripTravel(category, j);
 }
 
 export function addSnacks() {
@@ -430,6 +432,7 @@ export function addSnacks() {
 	registerRegionSelect(`snacks-region-select-${j}`, `snacks-region-${j}`);
 	placeRegionBeforeMap(category, j);
 	initEntryMapLinks(category, j);
+	initEntryTripTravel(category, j);
 }
 
 export function addNightlife() {
@@ -598,6 +601,7 @@ export function addNightlife() {
 	registerRegionSelect(`nightlife-region-select-${j}`, `nightlife-region-${j}`);
 	placeRegionBeforeMap(category, j);
 	initEntryMapLinks(category, j);
+	initEntryTripTravel(category, j);
 }
 
 export function addTourism() {
@@ -766,6 +770,7 @@ export function addTourism() {
 	registerRegionSelect(`tourism-region-select-${j}`, `tourism-region-${j}`);
 	placeRegionBeforeMap(category, j);
 	initEntryMapLinks(category, j);
+	initEntryTripTravel(category, j);
 }
 
 export function addShopping() {
@@ -936,6 +941,7 @@ export function addShopping() {
 	registerRegionSelect(`shopping-region-select-${j}`, `shopping-region-${j}`);
 	placeRegionBeforeMap(category, j);
 	initEntryMapLinks(category, j);
+	initEntryTripTravel(category, j);
 }
 
 function addCreatedDate(category, j) {

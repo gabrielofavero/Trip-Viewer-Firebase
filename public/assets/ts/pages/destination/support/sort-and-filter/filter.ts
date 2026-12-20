@@ -1,6 +1,11 @@
 import { translate } from '../../../../i18n/translation.js';
 import { getPriceLabel, isPriceInBucketRange } from '../../../../models/destination.model.js';
+import {
+	matchesTravelFilter,
+	TRAVEL_FILTER_OPTIONS,
+} from '../../../../models/trip-travel.model.js';
 import { ACTIVE_CATEGORY, CONTENT, isPlanned } from '../../destination.js';
+import { getActiveEntryTravelOptions } from '../trip-travel.js';
 import {
 	FILTER_SORT_DATA,
 	loadFilterSortingData,
@@ -9,6 +14,7 @@ import {
 	shouldDisplayPrices,
 	shouldDisplayRegions,
 	shouldDisplayScores,
+	shouldDisplayTravel,
 } from './sort-and-filter.js';
 import {
 	filterDrawerOptionClickAction,
@@ -34,6 +40,9 @@ export function filter(entries = CONTENT) {
 		preferences.region !== 'everything' &&
 		(preferences.region === 'none' ||
 			FILTER_SORT_DATA[ACTIVE_CATEGORY].region.has(preferences.region));
+	// Unknown/old stored values (or no trip context) never filter the grid.
+	const isTravelEnabled =
+		shouldDisplayTravel() && !!preferences.travel && preferences.travel !== 'everything';
 
 	return entries.filter((entry) => {
 		const item = entry.item;
@@ -41,7 +50,8 @@ export function filter(entries = CONTENT) {
 			(isPlannedEnabled && shouldFilterByPlanned(entry.id)) ||
 			(isPricesEnabled && shouldFilterByPrices(item)) ||
 			(isScoresEnabled && shouldFilterByScores(item)) ||
-			(isRegionsEnabled && shouldFilterByRegions(item))
+			(isRegionsEnabled && shouldFilterByRegions(item)) ||
+			(isTravelEnabled && shouldFilterByTravel(entry.id))
 		) {
 			return false;
 		}
@@ -88,6 +98,11 @@ export function filter(entries = CONTENT) {
 			return value.length > 0;
 		}
 		return !value.includes(preferences.region);
+	}
+
+	/** Entries without travel data never match a travel filter. */
+	function shouldFilterByTravel(id) {
+		return !matchesTravelFilter(getActiveEntryTravelOptions(id), preferences.travel);
 	}
 }
 
@@ -150,6 +165,13 @@ export function loadFilterOptions(force = false) {
 		}
 	}
 
+	if (shouldDisplayTravel()) {
+		options.travel = {};
+		for (const option of TRAVEL_FILTER_OPTIONS) {
+			options.travel[option.value] = translate(option.labelKey);
+		}
+	}
+
 	function loadTitles() {
 		if (!FILTER_OPTIONS.titles) {
 			FILTER_OPTIONS.titles = {
@@ -157,6 +179,7 @@ export function loadFilterOptions(force = false) {
 				scores: translate('destination.filter.scores.title'),
 				region: translate('destination.filter.region.title'),
 				prices: translate('destination.filter.price.title'),
+				travel: translate('destination.filter.travel.title'),
 			};
 		}
 	}

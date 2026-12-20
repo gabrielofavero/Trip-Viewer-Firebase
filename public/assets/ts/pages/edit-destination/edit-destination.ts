@@ -47,6 +47,7 @@ import { loadVisibilityIndex } from '../home/support/visibility.js';
 import { loadEditDestinationListeners } from './support/event-listeners.js';
 import { getVisibility } from '../../theme/theme.js';
 import { populateExistingDestinationForm } from './existing-destination.js';
+import { loadAssociatedTripsPage } from './categories/associated-trips.js';
 import { initMapPreview, updateMapPreview, clearMapPreview } from './map-preview.js';
 import { getDescription } from './categories/description.js';
 import { setDescription } from './categories/description.js';
@@ -1172,6 +1173,7 @@ async function loadDestinations() {
 	setFirestoreDestinationsData(singleData);
 
 	populateExistingDestinationForm();
+	await loadAssociatedTripsPage();
 	stopLoadingScreen();
 	populateDevPage();
 }

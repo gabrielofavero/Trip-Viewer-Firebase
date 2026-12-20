@@ -118,6 +118,14 @@ export interface Trip {
 	 * auto-added again.
 	 */
 	itineraryAutoExcluded?: string[];
+
+	/**
+	 * Whether this trip shares its enriched destination data (distance and
+	 * duration from the hotel to each destination entry). Missing = true
+	 * (back-compat). When false the destination page hides this trip's travel
+	 * info; the stored data is kept until cleaned up on the destination editor.
+	 */
+	enrichedDestinations?: boolean;
 }
 
 /** was "versao" */
@@ -434,6 +442,13 @@ export interface Destination {
 	/** Whether a My Maps import has already been completed (P5). May be absent in legacy docs — treated as "not imported". */
 	myMapsImported?: boolean;
 
+	/**
+	 * Trips associated with this destination (created by the trip editor's
+	 * enrichment write or by the destination editor). Each link carries the id
+	 * used as key of every entry's `tripTravel` map.
+	 */
+	associatedTrips?: DestinationTripLink[];
+
 	/** Hero image (was "imagem") — may be absent in legacy docs */
 	image?: DestinationImage;
 
@@ -453,6 +468,50 @@ export interface Destination {
 export interface DestinationVersion {
 	/** was "ultimaAtualizacao" */
 	lastUpdated: string;
+}
+
+/**
+ * A destination ↔ trip association. Created when the trip is selected in the
+ * destination editor (or appended by a trip save with enriched data enabled).
+ * `id` keys the per-entry travel options (`PlaceItem.tripTravel[id]`).
+ */
+export interface DestinationTripLink {
+	/** 5-char [A-Za-z0-9] id, unique inside the destination */
+	id: string;
+	/** Trip document id (trips/{tripId}) */
+	tripId: string;
+	/** Denormalized trip title (selects, labels, deleted-trip fallback) */
+	tripTitle: string;
+	/** Selected accommodation id (trips/{tripId}/accommodations/{id}); '' = manual text / unresolved */
+	accommodationId: string;
+	/** Accommodation name snapshot (hotel name or manual free text) shown on cards */
+	accommodationName: string;
+	/** Creation timestamp (ISO 8601) */
+	createdAt: string;
+}
+
+/** Transportation methods of an entry's travel option */
+export type TravelTransport =
+	| 'walk'
+	| 'car'
+	| 'bus'
+	| 'metro'
+	| 'train'
+	| 'public_transport'
+	| 'plane'
+	| 'bike'
+	| 'boat'
+	| 'other';
+
+/** Distance units (display order is metric first: m, km, mi, yd, ft) */
+export type DistanceUnit = 'm' | 'km' | 'mi' | 'yd' | 'ft';
+
+/** One way of reaching a destination entry from the trip accommodation */
+export interface TravelOption {
+	transport: TravelTransport;
+	/** Approximate duration in minutes (integer) */
+	durationMinutes: number;
+	distance: { value: number; unit: DistanceUnit };
 }
 
 /** was "compartilhamento" */
@@ -527,6 +586,12 @@ export interface PlaceItem {
 	images: PlaceImage[];
 	/** Normalized Places API data (migration 17) — may be absent on pre-Aug-2026 entries */
 	placeAPI?: PlaceAPI;
+	/**
+	 * Trip-enriched travel info, keyed by DestinationTripLink.id. Each value is
+	 * the list of distance/duration/transport options from that trip's
+	 * accommodation to this entry. Absent when the destination is not enriched.
+	 */
+	tripTravel?: Record<string, TravelOption[]>;
 }
 
 /** An image attached to a destination place/venue (was "imagens[i]" on PlaceItem) */

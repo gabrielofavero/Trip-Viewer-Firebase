@@ -57,6 +57,24 @@ Feature toggles controlling which category sections are visible in the destinati
 }
 ```
 
+### `associatedTrips` — `DestinationTripLink[]` (optional)
+Trip associations for **trip-enriched destination data** (Dec 2026). Each link ties this destination to a trip that references it; the link's `id` is the key used by every entry's `tripTravel` map. Optional — a missing field means `[]` (legacy documents need no migration).
+
+```ts
+interface DestinationTripLink {
+  id:                string;  // random 5-char link id, unique within the destination
+  tripId:            string;  // trips/{tripId}
+  tripTitle:         string;  // denormalized trip title at link time
+  accommodationId:   string;  // trip accommodation id, or "" (2+ hotels / not set)
+  accommodationName: string;  // hotel name or free-text manual name; "" hides the card line
+  createdAt:         string;  // ISO 8601 timestamp
+}
+```
+
+- Written on trip save (`pages/edit-trip/categories/destination-enrichment.ts`): for each destination linked to the trip that the user owns, appends a link when `enrichedDestinations !== false` and no link for that trip already exists. The accommodation is filled automatically only when the trip has exactly one accommodation; otherwise the destination editor asks for it (Basic Information → Associated trips → Accommodation).
+- Editable in the destination editor's Basic Information: **Associated trips** select (only trips that already link the destination), **Accommodation** select (0 hotels → free-text input; 1 hotel → auto-selected; 2+ → select with hotel options + Manual free text) and the optional **Delete unused travel info** cleanup checkbox (prunes stale links and their `tripTravel` keys on save).
+- Not mirrored in `destinationSummaries`.
+
 ---
 
 ## Category Fields
@@ -93,6 +111,7 @@ interface DestinationEntry {
   price:       string;   // price indicator: "$", "$$", "$$$", "$$$$", or free-text
   rating:      string;   // numeric rating as string: "1"–"5", or empty string
   images:      EntryImage[];  // images attached to this place (see below)
+  tripTravel?: Record<string, TravelOption[]>;  // trip link id → travel options (Dec 2026, see below)
 }
 ```
 
@@ -155,6 +174,25 @@ interface Description {
 
 At minimum, `pt` is always present. English (`en`) is set when the user provides an English translation via the description modal.
 
+### `tripTravel` — Trip-Enriched Travel Options (Dec 2026)
+
+Optional per-entry map keyed by a `DestinationTripLink.id` from `associatedTrips`. Each value is a list of travel options between the trip's accommodation and this place:
+
+```ts
+interface TravelOption {
+  transport: 'walk' | 'car' | 'bus' | 'metro' | 'train' | 'public_transport'
+           | 'plane' | 'bike' | 'boat' | 'other';
+  durationMinutes: number;                  // non-negative integer minutes
+  distance: { value: number; unit: 'm' | 'km' | 'mi' | 'yd' | 'ft' };
+}
+```
+
+- Validated/sorted by `public/assets/ts/models/trip-travel.model.ts` (`getEntryTravelOptions`): invalid options are dropped; options are ordered by distance ascending, then duration, then transport order (`walk`, `car`, `bus`, `metro`, `train`, `public_transport`, `plane`, `bike`, `boat`, `other`).
+- Edited in the destination editor per entry accordion (**Trip travel** block: distance value + unit, duration in minutes, transport select, repeatable rows). Only rows with both a distance and a duration are saved; an entry with no valid options drops the field.
+- Inside a trip view, destination cards show **`X from <accommodation> by <transport> (<distance>)`** (e.g. `15 min from Hotel X by On foot (900 m)`) only when: the page was mounted with a trip id (view lightbox), the trip's `enrichedDestinations !== false`, a link matches that trip, the link has a non-empty `accommodationName`, and the entry has ≥1 valid option for `tripTravel[link.id]`. The switch icon cycles options in the sorted order above (default = shortest distance; selection resets on reload). Standalone destination pages and the detail dialog are unchanged.
+- Travel sort/filter (destination page, only offered when shown): sort by `closest_first`/`furthest_first` using the shortest registered distance (entries without travel info sort last); filters `under_30_walk` (a `walk` option < 30 min), `under_30_any` (any option < 30 min) and `over_60_any` (options exist and none < 60 min). Entries without travel data never match a travel filter.
+- Not mirrored in `destinationSummaries`.
+
 ---
 
 ## Complete Example
@@ -184,6 +222,16 @@ At minimum, `pt` is always present. English (`en`) is set when the user provides
   "version": {
     "lastUpdated": "2026-01-05T15:44:30.804Z"
   },
+  "associatedTrips": [
+    {
+      "id": "aB3xK",
+      "tripId": "trip12345",
+      "tripTitle": "Japan 2027",
+      "accommodationId": "hotel1",
+      "accommodationName": "Hotel Gracery Shinjuku",
+      "createdAt": "2026-12-19T12:00:00.000Z"
+    }
+  ],
   "restaurants": {
     "raXEw": {
       "isNew": false,
@@ -221,7 +269,21 @@ At minimum, `pt` is always present. English (`en`) is set when the user provides
           "description": "Fachada do restaurante",
           "link": "https://example.com/taste-lab.jpg"
         }
-      ]
+      ],
+      "tripTravel": {
+        "aB3xK": [
+          {
+            "transport": "walk",
+            "durationMinutes": 15,
+            "distance": { "value": 900, "unit": "m" }
+          },
+          {
+            "transport": "metro",
+            "durationMinutes": 8,
+            "distance": { "value": 2.4, "unit": "km" }
+          }
+        ]
+      }
     }
   },
   "snacks": {
@@ -318,3 +380,4 @@ Trip documents also cache a lightweight copy of destination metadata at `trips/{
 | Colors | None | `colors` object with theme support |
 | Visibility | None | `visibility` object (light/dark mode) |
 | PIN | None | `pin` field for sensitive data protection |
+| Trip-enriched travel | `associatedTrips` + per-entry `tripTravel` (Dec 2026) | `enrichedDestinations` flag (writes links to owned destinations on save) |

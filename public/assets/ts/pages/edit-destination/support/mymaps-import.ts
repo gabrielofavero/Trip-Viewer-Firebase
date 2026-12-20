@@ -60,6 +60,7 @@ import { GMAPS_SCRAPER_ENABLED, parseCoordinateSearchUrl } from '../../../data/s
 import { PLACES_API_ENABLED } from '../../../data/services/places-api.service.js';
 import { buildRegionSelects } from '../../../ui/region-select.js';
 import { setDescription, updateDescriptionButtonLabel } from '../categories/description.js';
+import { getEntryTripTravel } from '../categories/trip-travel.js';
 import { addDestination, addDestinationHTML } from '../existing-destination.js';
 
 /** The 5 content categories a My Maps folder can map into (see §5 P2). */
@@ -891,6 +892,15 @@ async function stageImports(decisions: DecisionMap): Promise<number> {
 		let id: string;
 		if (decision?.choice === 'replace' && decision.existingId) {
 			id = decision.existingId;
+			// Preserve trip-travel enrichment when replacing an existing entry.
+			const existingEntry = FIRESTORE_DESTINATIONS_DATA?.[category]?.[id];
+			const existingJ = findJFromID(id, category);
+			const existingTravel = existingJ
+				? getEntryTripTravel(category, existingJ, existingEntry?.tripTravel)
+				: existingEntry?.tripTravel || {};
+			if (Object.keys(existingTravel).length) {
+				item.tripTravel = existingTravel;
+			}
 		} else {
 			id = getRandomID({ pool: [...usedIds] });
 			usedIds.add(id);

@@ -21,6 +21,7 @@ import { addTourism } from './new-destination.js';
 import { updatePlacesFetchButtonLabel } from './new-destination.js';
 import { updateRatingBadge } from './new-destination.js';
 import { initEntryMapLinks } from './new-destination.js';
+import { initEntryTripTravel } from './categories/trip-travel.js';
 import { loadCustomizationImageData } from '../edit-trip/categories/customization.js';
 
 // Existing Destination
@@ -173,6 +174,9 @@ export function addDestinationHTML(category, j, item) {
 		regionMaps: item.regionMaps,
 		map: item.map || '',
 	});
+
+	// Trip travel enrichment (trip association travel rows).
+	initEntryTripTravel(category, j, item);
 }
 
 function loadMapData() {

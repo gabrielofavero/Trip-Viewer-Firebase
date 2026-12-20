@@ -348,6 +348,12 @@
 				"load_error": "Could not load accommodations. Please try again."
 			}
 		},
+		"destination": {
+			"enriched": {
+				"title": "Allow enriched destination data",
+				"subtitle": "Saves distance and duration from the hotel to each linked destination entry on the destination documents."
+			}
+		},
 		"itinerary": {
 			"title": "Itinerary",
 			"subtitle": "Add your day-to-day schedule here",
@@ -437,6 +443,47 @@
 			"perRegionCaption": "Set a different Google Maps link for each region.",
 			"urlPlaceholder": "Paste a Google Maps link",
 			"summary": "{{regions}} regions · {{links}} with a link"
+		},
+		"associatedTrips": {
+			"title": "Associated trips",
+			"empty": "Link a trip to this destination first (Edit trip → Destinations).",
+			"selectPlaceholder": "Select a trip",
+			"accommodation": "Accommodation",
+			"accommodationPlaceholder": "Select an accommodation",
+			"manual": "Manual (free text)",
+			"manualPlaceholder": "Type the accommodation name",
+			"cleanup": "Delete unused travel info",
+			"cleanup_hint": "Removes trip links and distances/durations that are no longer shown (trip unlinked, enrichment disabled, or no accommodation set)."
+		},
+		"tripTravel": {
+			"title": "Trip travel",
+			"titleCount": "Trip travel ({{count}})",
+			"distance": "Distance",
+			"distanceUnit": "Distance unit",
+			"durationLabel": "Duration (min)",
+			"transportLabel": "Transport",
+			"add": "Add duration",
+			"remove": "Remove",
+			"noAccommodation": "No accommodation set",
+			"card": "{{duration}} from {{accommodation}} by {{transport}} ({{distance}})",
+			"switch": "Change travel method",
+			"duration": {
+				"minutes": "{{m}} min",
+				"hours": "{{h}} h",
+				"hours_minutes": "{{h}} h {{m}} min"
+			},
+			"transport": {
+				"walk": "On foot",
+				"car": "Car",
+				"bus": "Bus",
+				"metro": "Metro",
+				"train": "Train",
+				"public_transport": "Public transportation",
+				"plane": "Plane",
+				"bike": "Bike",
+				"boat": "Boat",
+				"other": "Other"
+			}
 		},
 		"restaurants": {
 			"title": "Restaurants",
@@ -600,6 +647,12 @@
 			"price": {
 				"title": "Price",
 				"up_to": "Up to"
+			},
+			"travel": {
+				"title": "Travel time",
+				"under_30_walk": "Less than 30 min on foot",
+				"under_30_any": "Less than 30 min by any method",
+				"over_60_any": "More than 1h away"
 			}
 		},
 		"sort": {
@@ -625,6 +678,11 @@
 				"title": "Price",
 				"lowest_first": "Lowest price first",
 				"highest_first": "Highest price first"
+			},
+			"travel": {
+				"title": "Distance from accommodation",
+				"closest_first": "Closest first",
+				"furthest_first": "Furthest first"
 			}
 		}
 	},

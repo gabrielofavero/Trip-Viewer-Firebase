@@ -10,33 +10,38 @@
 //   - Returns a dispose function; safe to re-mount.
 
 import { get, haveErrorFromGetRequest } from '../../data/firebase/database.js';
-import { displayError } from '../../utils/messages.js';
 import {
-	setState,
 	DOCUMENT_ID,
 	FIRESTORE_DESTINATIONS_DATA,
 	setDocumentId,
 	setFirestoreDestinationsData,
+	setState,
 } from '../../data/state.js';
-import { getID, getErrorFromGetRequestMessage } from '../../utils/dom.js';
 import { translate } from '../../i18n/translation.js';
+import { LazyGrid } from '../../ui/lazy-grid.js';
+import { buildMyMapsEmbed } from '../../ui/mymaps-embed.js';
+import { getErrorFromGetRequestMessage, getID } from '../../utils/dom.js';
 import { stopLoadingScreen } from '../../utils/loading.js';
+import { displayError } from '../../utils/messages.js';
 import {
-	loadActiveCategory,
 	ACTIVE_CATEGORY,
 	getPlanned,
 	hasCategoryContent,
+	loadActiveCategory,
 } from './categories.js';
 import { adjustEditVisibility } from './edit-destination.js';
 import { getDestinationCardHTML } from './support/card.js';
 import { bindCardImageHandlers } from './support/card-media.js';
 import { filter } from './support/sort-and-filter/filter.js';
 import { sort } from './support/sort-and-filter/sort.js';
-import { loadSortAndFilter } from './support/sort-and-filter/sort-and-filter.js';
+import { loadSortAndFilter, resetSortAndFilterCache } from './support/sort-and-filter/sort-and-filter.js';
 import { getTripData, loadPlannedDestination, PLANNED_DESTINATION } from './support/trip.js';
+import {
+	getTripTravelCardInfo,
+	loadTripTravelContext,
+	refreshTripTravelContext,
+} from './support/trip-travel.js';
 import { loadDestinationVisibility } from './support/visibility.js';
-import { LazyGrid } from '../../ui/lazy-grid.js';
-import { buildMyMapsEmbed } from '../../ui/mymaps-embed.js';
 
 export { ACTIVE_CATEGORY };
 export var CONTENT = [];
@@ -159,6 +164,8 @@ export async function mountDestination(
 	setState(tripData);
 
 	loadPlannedDestination();
+	loadTripTravelContext(opts.tripId);
+	resetSortAndFilterCache();
 	loadActiveCategory({ type: opts.type });
 
 	await loadDestinationVisibility();
@@ -294,6 +301,7 @@ function getGrid(): LazyGrid | null {
 				item: entry.item,
 				j: entry.j,
 				planned: getPlanned(entry.id),
+				travel: getTripTravelCardInfo(entry.id),
 			}),
 		8,
 		(entry) => entry.item?.name || '',
@@ -361,6 +369,7 @@ export async function refreshDestination() {
 	// (view.html lightbox) shows the updated document instead of the old copy.
 	DESTINATION_CACHE.set(DOCUMENT_ID, data);
 	setFirestoreDestinationsData(data);
+	refreshTripTravelContext();
 	// A local write may have added the first entry (empty → non-empty) or
 	// removed the last one of the active category — re-resolve before rendering.
 	if (!ACTIVE_CATEGORY || !hasCategoryContent(ACTIVE_CATEGORY)) loadActiveCategory({});

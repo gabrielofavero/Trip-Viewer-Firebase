@@ -157,8 +157,7 @@ Import individual documents from JSON files.
 - **Conflict detection** — if a document with the same ID already exists, prompts the user
 - **Destination handling** — if imported docs reference destinations that exist, offers "Import Main Only" or "Import All"
 - **Multi-file support** — can import multiple files at once
-- **Validation** — checks that files have `trip`, `destination`, or `listing` property
-
+- **Validation** — checks that files have `trip`, `destination`, or `listing` property- **Enriched destination links** — trip import gives the trip a new id, so `backup/enriched-links.ts` (`remapImportedTripDestinationLinks`) remaps each embedded destination's `associatedTrips[].tripId` from `_meta.sourceId` to the new trip id (refreshing `tripTitle`), drops links to trips not part of the import, and prunes the matching `tripTravel` keys. Standalone destination imports keep `associatedTrips` as exported; those links are stale and are ignored by the destination page/editor (cleanup checkbox can prune them).
 ---
 
 ## Legacy JSON Normalization (`normalize.ts`)

@@ -1,14 +1,21 @@
-import { normalizePriceBucket } from '../../../../models/destination.model.js';
 import { translate } from '../../../../i18n/translation.js';
-import { CONTENT, isPlanned, ACTIVE_CATEGORY } from '../../destination.js';
-import { getSortDrawerInnerHTML } from './support/drawer.js';
-import { sortDrawerOptionClickAction } from './support/drawer.js';
-import { sortDrawerOptionLoadAction } from './support/drawer.js';
-import { loadFilterSortingData } from './sort-and-filter.js';
-import { openFilterSortDrawer } from './sort-and-filter.js';
-import { shouldDisplayPlanned } from './sort-and-filter.js';
-import { shouldDisplayPrices } from './sort-and-filter.js';
-import { shouldDisplayScores } from './sort-and-filter.js';
+import { normalizePriceBucket } from '../../../../models/destination.model.js';
+import { compareTravelDistance } from '../../../../models/trip-travel.model.js';
+import { ACTIVE_CATEGORY, CONTENT, isPlanned } from '../../destination.js';
+import { getActiveEntryTravelOptions } from '../trip-travel.js';
+import {
+	loadFilterSortingData,
+	openFilterSortDrawer,
+	shouldDisplayPlanned,
+	shouldDisplayPrices,
+	shouldDisplayScores,
+	shouldDisplayTravel,
+} from './sort-and-filter.js';
+import {
+	getSortDrawerInnerHTML,
+	sortDrawerOptionClickAction,
+	sortDrawerOptionLoadAction,
+} from './support/drawer.js';
 import { getSortPreferences } from './support/preferences.js';
 
 export const SORT_OPTIONS: Record<string, Record<string, Record<string, string>>> = {};
@@ -16,13 +23,17 @@ export const SORT_OPTIONS: Record<string, Record<string, Record<string, string>>
 // Main Action
 export function sort(entries = CONTENT) {
 	const { type, value } = getSortPreferences() || {};
+	const sortByTravel = type === 'travel' && shouldDisplayTravel();
 
 	return [...entries].sort((a, b) => {
 		const A = a.item || {};
 		const B = b.item || {};
 
-		const r =
-			type === 'planned' ? comparePlanned(a.id, b.id, A, B, value) : compare(A, B, type, value);
+		const r = sortByTravel
+			? compareTravel(a.id, b.id, value)
+			: type === 'planned'
+				? comparePlanned(a.id, b.id, A, B, value)
+				: compare(A, B, type, value);
 
 		if (r !== 0) return r;
 		return nameOf(A).localeCompare(nameOf(B));
@@ -67,6 +78,13 @@ export function sort(entries = CONTENT) {
 		if (scoreCmp !== 0) return scoreCmp;
 
 		return 0;
+	}
+
+	/** Shortest registered distance from the accommodation; entries without travel sort last. */
+	function compareTravel(idA, idB, value) {
+		const optionsA = getActiveEntryTravelOptions(idA);
+		const optionsB = getActiveEntryTravelOptions(idB);
+		return compareTravelDistance(optionsA, optionsB, value === 'furthest_first');
 	}
 
 	// ---- Accessors ----
@@ -119,6 +137,13 @@ export function loadSortOptions(force = false) {
 		};
 	}
 
+	if (shouldDisplayTravel()) {
+		options.travel = {
+			closest_first: translate('destination.sort.travel.closest_first'),
+			furthest_first: translate('destination.sort.travel.furthest_first'),
+		};
+	}
+
 	options.name = {
 		ascending: translate('destination.sort.name.ascending'),
 		descending: translate('destination.sort.name.descending'),
@@ -131,6 +156,7 @@ export function loadSortOptions(force = false) {
 				planned: translate('destination.sort.planned.title'),
 				scores: translate('destination.sort.scores.title'),
 				prices: translate('destination.sort.price.title'),
+				travel: translate('destination.sort.travel.title'),
 			};
 		}
 	}

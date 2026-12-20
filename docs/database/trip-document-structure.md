@@ -148,6 +148,11 @@ interface DestinationCategories {
 
 > **Note:** the `categories` booleans mean **“has entries”** (derived from the destination's category maps) — they are **not** the destination document's editor-side `modules` toggles. `view.html` shows a category box when its boolean is true (see `shouldShowDestinationCategory` in `pages/trip-detail/categories/destination.ts`). Older trip docs may lack these fields until migration 18 is run or the trip is re-saved.
 
+### `enrichedDestinations` — `boolean` (optional)
+Trip-enriched destination data toggle (Dec 2026), edited in **Destinations → Allow enriched destination data** of the trip editor. Missing or `true` = enabled; `false` hides this trip's travel info (card travel line, travel sort/filter) on the destination pages without deleting it. Not mirrored in `tripSummaries`.
+
+On save, when enabled and the destinations module is on, the trip editor appends an `associatedTrips` link to every owned destination linked to the trip that doesn't have one for this trip yet (`pages/edit-trip/categories/destination-enrichment.ts`): `{ id, tripId, tripTitle, accommodationId, accommodationName, createdAt }` — the accommodation is filled only when the trip has exactly one hotel (0 or 2+ leaves it empty for the destination editor). See `docs/database/destination-document-structure.md` for `associatedTrips` and the per-entry `tripTravel` map.
+
 ### `image` — `TripImage`
 
 ```ts

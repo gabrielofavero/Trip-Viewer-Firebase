@@ -106,6 +106,32 @@
               data-translate="currency.title" />
           </div>
 
+          <div class="nice-form-group" id="associated-trips-section" style="display: none;">
+            <label data-translate="destination.associatedTrips.title"></label>
+
+            <div id="associated-trips-empty" class="caption" style="display: none;">
+              <i class="iconify" data-icon="mdi:information-outline"></i>
+              <span data-translate="destination.associatedTrips.empty"></span>
+            </div>
+
+            <select id="associated-trip-select" style="display: none;"></select>
+
+            <div class="nice-form-group" id="associated-accommodation-row" style="display: none;">
+              <label for="associated-accommodation-select" data-translate="destination.associatedTrips.accommodation"></label>
+              <select id="associated-accommodation-select" style="display: none;"></select>
+              <input id="associated-accommodation-manual" type="text" style="display: none;"
+                data-translate="destination.associatedTrips.manualPlaceholder" />
+            </div>
+
+            <div class="nice-form-group" id="associated-trips-cleanup-row" style="display: none;">
+              <input type="checkbox" id="associated-trips-cleanup" class="switch" />
+              <label for="associated-trips-cleanup">
+                <span data-translate="destination.associatedTrips.cleanup"></span>
+                <small data-translate="destination.associatedTrips.cleanup_hint"></small>
+              </label>
+            </div>
+          </div>
+
           <div class="nice-form-group">
             <input id="images-enabled" type="checkbox" class="switch" />
             <label for="check-4">

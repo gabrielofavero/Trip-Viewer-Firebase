@@ -3,6 +3,7 @@ const FILTER_PREFERENCES = {
 	scores: 'everything',
 	region: 'everything',
 	prices: 'everything',
+	travel: 'everything',
 };
 
 const SORT_PREFERENCES = {

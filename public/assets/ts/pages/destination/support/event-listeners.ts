@@ -5,6 +5,7 @@ import { openSortDrawer } from './sort-and-filter/sort.js';
 import { closeDrawer } from './sort-and-filter/support/drawer.js';
 import { add, edit, deleteEdit } from '../edit-destination.js';
 import { openDestinationDialog, closeDestinationDialog } from './dialog.js';
+import { cycleCardTravel } from './trip-travel.js';
 import { openAttributions } from '../../../utils/attributions.js';
 import { closeToast } from '../../../utils/messages.js';
 
@@ -25,6 +26,10 @@ export function loadDestinationListeners() {
 			if (!isNaN(index)) openDestinationDialog(index);
 		},
 		'close-destination-dialog': () => closeDestinationDialog(),
+		'cycle-card-travel': (target) => {
+			const id = target.getAttribute('data-id');
+			if (id) cycleCardTravel(id);
+		},
 		'edit-destination': (target) => {
 			const index = parseInt(target.getAttribute('data-index'));
 			if (!isNaN(index)) edit(index);

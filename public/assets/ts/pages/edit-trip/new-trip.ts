@@ -103,6 +103,10 @@ function loadBasicFieldsNewTrip() {
 	// visibility and button label (see #pin-disabled in trip.html).
 	switchPinVisibility();
 	switchPinLabel();
+
+	// Enriched destination data sharing is enabled by default for new trips.
+	const enrichedToggle = getID<HTMLInputElement>('enriched-destinations-enabled');
+	if (enrichedToggle) enrichedToggle.checked = true;
 }
 
 const TRANSPORTATION_PICKERS = new Map<number, DateRangePicker>();

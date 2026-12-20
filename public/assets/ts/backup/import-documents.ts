@@ -1,18 +1,19 @@
+import { getUID } from '../data/firebase/auth.js';
+import {
+	getUserDestinationSummaries,
+	getUserListingSummaries,
+	getUserTripSummaries,
+} from '../data/firebase/database.js';
+import { translate } from '../i18n/translation.js';
 import {
 	startProgressLoading,
 	stopProgressLoading,
 	updateProgressLoading,
 } from '../ui/progress-loading.js';
-import { beginOperation, endOperation } from '../utils/operation-guard.js';
-import { displayError, displayFullMessage, displayMessage, openToast, MESSAGE_PROPERTIES } from '../utils/messages.js';
-import { translate } from '../i18n/translation.js';
-import { getUID } from '../data/firebase/auth.js';
 import { cloneObject } from '../utils/dom.js';
-import {
-	getUserTripSummaries,
-	getUserDestinationSummaries,
-	getUserListingSummaries,
-} from '../data/firebase/database.js';
+import { displayError, displayFullMessage, displayMessage, MESSAGE_PROPERTIES, openToast } from '../utils/messages.js';
+import { beginOperation, endOperation } from '../utils/operation-guard.js';
+import { remapImportedTripDestinationLinks } from './enriched-links.js';
 
 /**
  * Import one or more documents from the exported-docs JSON structure.
@@ -27,7 +28,9 @@ import {
  *   transportation: { ... },    → trips/{newId}/transportation/{id}
  *   itinerary: { ... },         → trips/{newId}/itinerary/{dayId}
  *   expenses: { ... },          → expenses/{newId}  (same ID as trip)
- *   destinations: { ... }       → destinations/{newDestId} (new IDs generated)
+ *   destinations: { ... }       → destinations/{newDestId} (new IDs generated;
+ *                                 associatedTrips links for the exported trip
+ *                                 are remapped to newId, other trip links dropped)
  *   protected: { ... }          → trips/protected/{pin}/{newId} & expenses/protected/{pin}/{newId}
  * }
  *
@@ -506,6 +509,7 @@ async function importTrip(doc: Record<string, any>, skipDestinations: boolean = 
 
 	// Destination docs (only if not skipping)
 	if (!skipDestinations) {
+		const oldTripId = String(doc._meta?.sourceId || '');
 		for (const [oldDestId, destData] of Object.entries(doc.destinations || {})) {
 			const newDestId = destIdMap[oldDestId];
 			if (!newDestId || !destData || typeof destData !== 'object') continue;
@@ -513,6 +517,20 @@ async function importTrip(doc: Record<string, any>, skipDestinations: boolean = 
 			if (!importedDest.sharing) importedDest.sharing = {};
 			importedDest.sharing.owner = uid;
 			importedDest.version = { lastUpdated: new Date().toISOString() };
+			// Enriched destination links (P8): the imported trip gets a new id,
+			// so remap its association links and drop links to other trips.
+			const linkCleanup = remapImportedTripDestinationLinks(importedDest, {
+				oldTripId,
+				newTripId,
+				tripTitle: String(tripData.title || ''),
+			});
+			if (linkCleanup.remapped || linkCleanup.dropped || linkCleanup.prunedTravelKeys) {
+				console.log(
+					`[import-documents] destination ${oldDestId} enriched links: ` +
+						`remapped=${linkCleanup.remapped} dropped=${linkCleanup.dropped} ` +
+						`prunedTravelKeys=${linkCleanup.prunedTravelKeys}`,
+				);
+			}
 			ops.push({ type: 'set', ref: firebase.firestore().doc(`destinations/${newDestId}`), data: importedDest });
 			ops.push({ type: 'set', ref: firebase.firestore().doc(`users/${uid}/destinationSummaries/${newDestId}`), data: buildDestinationSummary(importedDest) });
 		}

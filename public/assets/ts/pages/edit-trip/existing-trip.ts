@@ -287,6 +287,13 @@ async function loadDestinationsData() {
 	}
 
 	loadDestinations();
+	// Enriched destination data is shared by default (missing flag = enabled;
+	// unchecking hides it on the destination page without deleting the data).
+	const enrichedToggle = getID<HTMLInputElement>('enriched-destinations-enabled');
+	if (enrichedToggle) {
+		enrichedToggle.checked = getState().enrichedDestinations !== false;
+	}
+
 	const destinations = getState().destinations || getState().destinationRefs;
 	if (!destinations || !destinations.length) return;
 	const cards = document.querySelectorAll('#destinations-checkboxes .destination-card');

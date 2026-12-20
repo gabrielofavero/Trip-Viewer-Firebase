@@ -187,6 +187,7 @@ travelers        { id?: string, name: string, photo?: string }[]   // id may be 
 links            { maps, attachments, active, drive, pdf, ppt, sheet, vaccine: string }
 gallery          { categories[], descriptions[], images[], titles[] }
 destinationRefs  { id, title?, image?, categories?, version? }[]   Denormalized destination metadata (migration 18 + trip save) — see below
+enrichedDestinations  boolean?          Trip-enriched destination data toggle (Dec 2026) — missing/true = enabled; false hides this trip's travel info on destination pages. Not mirrored in summaries
 image            { dark, light, background: string, active: bool }
 itineraryAutoExcluded  string[]         Source keys of auto-added itinerary entries the user deleted by hand — see below
 templateId       string                 Legacy template association; ignored on load and cleared to '' on save. Templates are independent snapshots. Not mirrored in summaries
@@ -334,6 +335,7 @@ Full reference: `docs/database/destination-document-structure.md`
   modules:  { restaurants, snacks, nightlife, tourism, shopping, map: bool }
   sharing:  { owner: uid, active: true, editors: [] }
   version:  { lastUpdated: string }
+  associatedTrips?: { id, tripId, tripTitle, accommodationId, accommodationName, createdAt }[]  // trip links for enriched travel data (Dec 2026)
   // + five category fields (see below)
 }
 ```
@@ -370,12 +372,43 @@ Empty categories are `{}`.
   price:       string     // "$", "$$", "$$$", "$$$$", or free-text
   rating:      string     // "1"–"5", or ""
   images:      { description: string, link: string }[]  // up to 5 images per entry (added Aug 2026)
+  tripTravel?: Record<string, { transport, durationMinutes, distance: { value, unit } }[]>  // link id → travel options (Dec 2026)
 }
 ```
 
 > **Note:** The `images` field may be absent in entries created before August 2026. Always guard with optional chaining or `Array.isArray(entry.images)`. Migration 15 (Phase 3) backfills missing `images` with `[]`.
 
 > **Note:** The `placeAPI` object may be absent in entries created before August 2026. Always guard with optional chaining (e.g. `entry.placeAPI?.id`). Migration 17 backfills missing `placeAPI` with an empty template (subset of `scripts/export-maps-data/export-maps-data.py` output: `region`, `name`, `website`, `rating`, `price`, `description`, `emoji`, `map`, `updatedAt`, `instagram`, `id` — omits the app-managed `media`/`isNew` and uses `updatedAt` instead of the script's `createdAt`).
+
+### Trip-enriched destination data (Dec 2026)
+
+Links a trip's accommodation to travel times/distances stored on destination entries and — inside a trip view — shows a travel line on destination cards with travel sort/filter.
+
+```ts
+// destinations/{destId}
+associatedTrips?: {
+  id: string               // random 5-char link id, unique within the destination
+  tripId: string           // trips/{tripId}
+  tripTitle: string
+  accommodationId: string  // "" when the trip has 2+ hotels
+  accommodationName: string // hotel name or manual free text; "" hides the card line
+  createdAt: string        // ISO 8601
+}[]
+
+// destinations/{destId}.{category}.{entryId}
+tripTravel?: Record<string /* link id */, {
+  transport: 'walk' | 'car' | 'bus' | 'metro' | 'train' | 'public_transport'
+           | 'plane' | 'bike' | 'boat' | 'other'
+  durationMinutes: number  // rounded non-negative minutes
+  distance: { value: number, unit: 'm' | 'km' | 'mi' | 'yd' | 'ft' }
+}[]>
+```
+
+- **Trip side:** `trips/{tripId}.enrichedDestinations` (missing/`true` = enabled; `false` hides travel info on destination pages without deleting). Trip save (`pages/edit-trip/categories/destination-enrichment.ts`) appends the link to each owned destination linked to the trip when absent; single hotel fills `accommodationId`/`accommodationName`, 0/2+ leaves both `""`. No summary field changes (neither `associatedTrips`, `tripTravel` nor `enrichedDestinations` is mirrored in summaries).
+- **Destination editor:** Basic Information → Associated trips (`pages/edit-destination/categories/associated-trips.ts`) selects a trip that already links the destination and resolves the accommodation (0 hotels → manual input, 1 → auto-selected, 2+ → select + Manual); optional cleanup checkbox prunes stale links and their `tripTravel` keys on save. Per-entry accordion **Trip travel** (`categories/trip-travel.ts`) edits repeatable rows (distance value + unit, duration minutes, transport); only rows with both distance and duration are kept; an empty map drops the field.
+- **Destination page (view lightbox only):** `pages/destination/support/trip-travel.ts` gates on tripId + `enrichedDestinations !== false` + matching link + non-empty `accommodationName`; card line `X from <accommodation> by <transport> (<distance>)` with switch cycling options in ascending-distance order (default shortest, resets on reload). Sort (`travel`: `closest_first`/`furthest_first` by shortest distance, entries without data last) and filters (`under_30_walk`, `under_30_any`, `over_60_any`) appear only when travel data exists in the active category. Standalone pages and the detail dialog are unchanged.
+- **Pure helpers + rules:** `public/assets/ts/models/trip-travel.model.ts` (`getEntryTravelOptions`, `matchesTravelFilter`, `compareTravelDistance`, `formatDuration`, `getTravelCardText`, …) with unit tests in `scripts/tests/trip-travel.test.js`. Firestore rules unchanged — updating a destination still requires `sharing.owner === auth.uid`, so the trip-save link write skips destinations the user doesn't own.
+- **Backup/import:** whole-account restore writes the same ids (links stay valid). Per-document trip import assigns a new trip id: `backup/enriched-links.ts` remaps embedded destinations' `associatedTrips[].tripId` from `_meta.sourceId` to the new id, drops links to other trips and prunes their `tripTravel` keys (tested in `scripts/tests/enriched-import.test.js`). Standalone destination imports keep `associatedTrips` as exported — stale links are ignored by the card/editor (`getTripLink` only matches a live `tripId`; the entry travel editor hides stale links; the cleanup checkbox prunes them).
 
 ### `image` Field
 

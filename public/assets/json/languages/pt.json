@@ -348,6 +348,12 @@
 				"load_error": "Não foi possível carregar as hospedagens. Tente novamente."
 			}
 		},
+		"destination": {
+			"enriched": {
+				"title": "Permitir dados enriquecidos do destino",
+				"subtitle": "Salva distância e duração da hospedagem até cada item dos destinos vinculados nos documentos de destino."
+			}
+		},
 		"itinerary": {
 			"title": "Programação",
 			"subtitle": "Inclua aqui a sua programação diária",
@@ -437,6 +443,47 @@
 			"perRegionCaption": "Defina um link do Google Maps diferente para cada região.",
 			"urlPlaceholder": "Cole um link do Google Maps",
 			"summary": "{{regions}} regiões · {{links}} com link"
+		},
+		"associatedTrips": {
+			"title": "Viagens associadas",
+			"empty": "Vincule uma viagem a este destino primeiro (Editar viagem → Destinos).",
+			"selectPlaceholder": "Selecione uma viagem",
+			"accommodation": "Hospedagem",
+			"accommodationPlaceholder": "Selecione uma hospedagem",
+			"manual": "Manual (texto livre)",
+			"manualPlaceholder": "Digite o nome da hospedagem",
+			"cleanup": "Excluir informações de deslocamento não utilizadas",
+			"cleanup_hint": "Remove vínculos de viagens e distâncias/durações que não são mais exibidos (viagem desvinculada, enriquecimento desativado ou sem hospedagem definida)."
+		},
+		"tripTravel": {
+			"title": "Deslocamento na viagem",
+			"titleCount": "Deslocamento na viagem ({{count}})",
+			"distance": "Distância",
+			"distanceUnit": "Unidade de distância",
+			"durationLabel": "Duração (min)",
+			"transportLabel": "Transporte",
+			"add": "Adicionar duração",
+			"remove": "Remover",
+			"noAccommodation": "Sem hospedagem definida",
+			"card": "{{duration}} de {{accommodation}} — {{transport}} ({{distance}})",
+			"switch": "Trocar meio de transporte",
+			"duration": {
+				"minutes": "{{m}} min",
+				"hours": "{{h}} h",
+				"hours_minutes": "{{h}} h {{m}} min"
+			},
+			"transport": {
+				"walk": "A pé",
+				"car": "Carro",
+				"bus": "Ônibus",
+				"metro": "Metrô",
+				"train": "Trem",
+				"public_transport": "Transporte público",
+				"plane": "Avião",
+				"bike": "Bicicleta",
+				"boat": "Barco",
+				"other": "Outro"
+			}
 		},
 		"restaurants": {
 			"title": "Restaurantes",
@@ -600,6 +647,12 @@
 			"price": {
 				"title": "Preço",
 				"up_to": "Até"
+			},
+			"travel": {
+				"title": "Tempo de deslocamento",
+				"under_30_walk": "Menos de 30 min a pé",
+				"under_30_any": "Menos de 30 min por qualquer meio",
+				"over_60_any": "Mais de 1h de distância"
 			}
 		},
 		"sort": {
@@ -625,6 +678,11 @@
 				"title": "Preço",
 				"lowest_first": "Menor preço primeiro",
 				"highest_first": "Maior preço primeiro"
+			},
+			"travel": {
+				"title": "Distância da hospedagem",
+				"closest_first": "Mais próximos primeiro",
+				"furthest_first": "Mais distantes primeiro"
 			}
 		}
 	},

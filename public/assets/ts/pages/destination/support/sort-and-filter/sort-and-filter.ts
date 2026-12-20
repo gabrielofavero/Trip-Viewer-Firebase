@@ -1,8 +1,9 @@
 import { getID } from '../../../../utils/dom.js';
 import { ACTIVE_CATEGORY, CONTENT, getDataSet } from '../../destination.js';
 import { PLANNED_DESTINATION } from '../trip.js';
-import { loadFilterOptions } from './filter.js';
-import { loadSortOptions } from './sort.js';
+import { getActiveEntryTravelOptions, hasTripTravelContext } from '../trip-travel.js';
+import { FILTER_OPTIONS, loadFilterOptions } from './filter.js';
+import { loadSortOptions, SORT_OPTIONS } from './sort.js';
 import { closeDrawer, isDrawerOpen, openDrawer } from './support/drawer.js';
 import { getPriceBuckets, getPrices } from './support/price-bucket.js';
 import { hasEntriesWithoutRegion } from './support/regions.js';
@@ -33,7 +34,8 @@ function loadSortAndFilterVisibility() {
 			shouldDisplayPlanned() ||
 			shouldDisplayScores() ||
 			shouldDisplayRegions() ||
-			shouldDisplayPrices()
+			shouldDisplayPrices() ||
+			shouldDisplayTravel()
 		);
 	}
 }
@@ -121,4 +123,28 @@ export function shouldDisplayScores() {
 export function shouldDisplayPrices() {
 	const prices = getPrices();
 	return prices.size > 1;
+}
+
+/**
+ * Travel sort/filter only make sense inside a trip context (mounted with a
+ * tripId, trip enrichment enabled, destination associated with that trip) and
+ * only when at least one entry of the active category has valid travel data.
+ */
+export function shouldDisplayTravel() {
+	if (!hasTripTravelContext()) return false;
+	return CONTENT.some((entry) => getActiveEntryTravelOptions(entry.id).length > 0);
+}
+
+/**
+ * Drops cached sort/filter option maps for every category. Called on every
+ * destination mount (view lightbox re-mounts the component, possibly with a
+ * different trip context) so the travel section appears/disappears correctly.
+ */
+export function resetSortAndFilterCache() {
+	for (const key of Object.keys(FILTER_OPTIONS)) {
+		if (key !== 'titles') delete FILTER_OPTIONS[key];
+	}
+	for (const key of Object.keys(SORT_OPTIONS)) {
+		if (key !== 'titles') delete SORT_OPTIONS[key];
+	}
 }

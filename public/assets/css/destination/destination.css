@@ -993,6 +993,55 @@ h1::after {
 	overflow: hidden;
 }
 
+/* Trip-enriched travel line (P4) — "15 min from Hotel by Walk (900 m)" */
+.dest-card-travel {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: 12px;
+	line-height: 1.35;
+	color: var(--text-muted);
+}
+
+.dest-card-travel-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	line-clamp: 2;
+	overflow: hidden;
+}
+
+.dest-card-travel-switch {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin: -2px -4px 0 0;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--text-muted);
+	cursor: pointer;
+	transition:
+		color var(--transition-fast),
+		background var(--transition-fast);
+}
+
+.dest-card-travel-switch:hover {
+	color: var(--theme-color);
+	background: var(--bg-tertiary);
+}
+
+.dest-card-travel-switch svg {
+	width: 15px;
+	height: 15px;
+}
+
 /*--------------------------------------------------------------
 # Destination Dialog Media (P3)
 # Carousel + lightbox image area inside the detail dialog. Reuses

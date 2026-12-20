@@ -16,18 +16,33 @@ import { readCustomizationImageData } from '../edit-trip/categories/customizatio
 import { getRegionPills } from '../../ui/region-select.js';
 import { getEntryMapLinksRefs, readMapLinksEditor } from '../../ui/map-links-editor.js';
 import {
+	getAssociatedTripsObject,
+	isAssociatedTripsCleanupChecked,
+	pruneUnusedTripTravelData,
+} from './categories/associated-trips.js';
+import { getEntryTripTravel } from './categories/trip-travel.js';
+import {
 	FIRESTORE_DESTINATIONS_DATA,
 	FIRESTORE_DESTINATIONS_NEW_DATA,
 	setFirestoreDestinationsNewData,
 } from '../../data/state.js';
 
 export async function buildDestinationObject() {
-	setFirestoreDestinationsNewData({
+	const categories = {
 		snacks: buildDestinationCategoryObject('snacks'),
 		shopping: buildDestinationCategoryObject('shopping'),
 		restaurants: buildDestinationCategoryObject('restaurants'),
 		nightlife: buildDestinationCategoryObject('nightlife'),
 		tourism: buildDestinationCategoryObject('tourism'),
+	};
+
+	const associatedTrips = getAssociatedTripsObject();
+	if (isAssociatedTripsCleanupChecked()) {
+		pruneUnusedTripTravelData(categories, associatedTrips);
+	}
+
+	const destinationData: Record<string, any> = {
+		...categories,
 		title: getID('title').value,
 		currency:
 			getID('currency').value == 'other' ? getID('other-currency').value : getID('currency').value,
@@ -58,7 +73,15 @@ export async function buildDestinationObject() {
 		myMapsImported:
 			FIRESTORE_DESTINATIONS_DATA?.myMapsImported === true ||
 			FIRESTORE_DESTINATIONS_NEW_DATA?.myMapsImported === true,
-	});
+	};
+
+	// Only write the associations field when there is something to store or
+	// when the document already had it (so removals persist as []).
+	if (associatedTrips.length || Array.isArray(FIRESTORE_DESTINATIONS_DATA?.associatedTrips)) {
+		destinationData.associatedTrips = associatedTrips;
+	}
+
+	setFirestoreDestinationsNewData(destinationData);
 }
 
 function getImageObject() {
@@ -126,6 +149,14 @@ function buildDestinationCategoryObject(category) {
 			FIRESTORE_DESTINATIONS_NEW_DATA?.[category]?.[id]?.placeAPI;
 		if (placeAPI !== undefined) {
 			item.placeAPI = placeAPI;
+		}
+
+		// Trip travel enrichment (P2) — rows from the entry's trip-travel editor.
+		const tripTravel = getEntryTripTravel(category, j, item.tripTravel);
+		if (Object.keys(tripTravel).length) {
+			item.tripTravel = tripTravel;
+		} else {
+			delete item.tripTravel;
 		}
 
 		result[id] = item;

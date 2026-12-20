@@ -61,6 +61,7 @@ npm run dev:prd    # firebase use prd first (trip-viewer-prd)
 ### December 2026
 
 - 📈 **M260:** Hide single-traveler card on expenses summary
+- 🏆 **F212:** Add Distance from accomodation attributes to destination
 
 ### November 2026
 
