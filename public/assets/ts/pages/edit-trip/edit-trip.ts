@@ -58,6 +58,8 @@ import {
 	loadItinerarySchedule,
 } from './new-trip.js';
 import { initGalleryModule } from './categories/gallery.js';
+import { refreshTemplateButtons } from './categories/trip-template.js';
+import { refreshTransportationImportButtons } from './categories/transportation-import.js';
 import { loadTripData } from './existing-trip.js';
 import { loadEventListeners } from './support/event-listeners.js';
 import { loadVisibilityIndex } from '../home/support/visibility.js';
@@ -156,8 +158,16 @@ function loadEnabled() {
 	loadEditModule('colors', () => {});
 	loadEditModule('links');
 	loadEditModule('expenses');
-	loadEditModule('transportation', addTransportation);
-	loadEditModule('accommodations', addAccommodations);
+	// Enabling a module auto-creates its first row/leg inside visibility.ts, so
+	// refresh the per-row import/template controls right after the add.
+	loadEditModule('transportation', () => {
+		addTransportation();
+		refreshTransportationImportButtons();
+	});
+	loadEditModule('accommodations', () => {
+		addAccommodations();
+		refreshTemplateButtons();
+	});
 	loadEditModule('itinerary', loadItinerarySchedule);
 	loadEditModule('destinations', loadDestinations);
 	initGalleryModule();
