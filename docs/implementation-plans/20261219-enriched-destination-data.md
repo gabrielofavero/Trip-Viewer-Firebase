@@ -1,9 +1,9 @@
 # Enriched Destination Data Linked to a Trip
 
 - **Date:** 2026-12-19
-- **Status:** Implementing — P0–P8 delivered (2026-12-19); decisions resolved (decision 7 revised 2026-12-19: travel line in the detail dialog only — removed from cards)
+- **Status:** Done — P0–P9 delivered (P0–P8 on 2026-12-19; deployed as 2.30.0 build 93 + production feed on 2026-12-20); decisions resolved (decision 7 revised 2026-12-19: travel line in the detail dialog only — removed from cards)
 - **Scope:** Destination document ↔ trip associations, per-entry travel info (distance / duration / transport), trip editor enrichment toggle, destination page detail-dialog travel info + travel sort/filter, test-data pipeline (prod backup → local → feed → local backup → post-deploy prod restore)
-- **Backlog ticket:** F212 (reserved — next Feature ID; add to README when implemented)
+- **Backlog ticket:** F212 (in README Done)
 
 ## Viability verdict
 
@@ -311,6 +311,13 @@ Run **only after the user deploys and gives explicit go-ahead**:
 1. Backup production again (`tmp/prd-backup-<timestamp>.json`).
 2. Apply the merge-only plan from `tmp/enriched-restore-prod.mjs` (fields listed in P7.4) via Firestore REST, syncing trip/destination summaries + `version.lastUpdated`.
 3. Verify the 3 destination docs + Japan trip + summaries and report the backup path.
+
+- **Delivered (2026-12-20, superseded the P7-limited restore):** after the user authorized the deploy and asked to link Tokyo/Osaka/Kyoto with their hotels and feed **every** destination item on the Japão trip:
+  - **Deploy:** `npm run deploy` → version `2.30.0`, build `93`, Firebase hosting version `34dfe8c8271938bc` (hosting + Firestore rules); CHANGELOG heading + M260/F212/B249 lines; `public/version.json` stamped. No pending migrations (registered 18–23 already completed in `scripts/build/migrations-state.json`).
+  - **Backups:** full prod snapshot `tmp/prd-backup-2026-12-20T02-18-35-395Z-full.json` (810 docs, 171 collections, 4.01 MB) before deploy; pristine scoped snapshot `tmp/prd-backup-2026-12-20T03-15-35-198Z-japan-travel.json` (before first write attempt); pre-apply snapshot `tmp/prd-backup-2026-12-20T03-15-53-489Z-japan-travel.json`.
+  - **Implementation (`tmp/`, not committed):** `prd-backup-all.mjs` (full REST dump), `prod-travel-maps-geocode.mjs` (geocoded every entry from its `map` Google Maps search query — Places API `SearchTextRequest` daily quota was exhausted mid-run, so Maps search pages were used + `prod-travel-overrides.json` for 18 edge cases), `prod-travel-route.mjs` (car/foot via FOSSGIS OSM routing with BRouter fallback; transit via Transitous/MOTIS; cached in `prod-travel-routes.json`), `prod-travel-apply.mjs` (merge-only REST PATCHes with quoted field-path segments), `prod-travel-restore.mjs` (rollback from a scoped backup: `--file <backup> --apply`), `inspect-prod-travel.mjs` (read-only verification).
+  - **Applied:** Tokyo — link `eTk01`, hotel Cerulean Tower Tokyu Hotel (`NFu3G`), 153/153 entries, 201 options; Osaka — link `eOs01`, hotel MIMARU Osaka Shinsaibashi East (`Vur6a`), 73/73 entries, 99 options; Kyoto — link `eKy01`, hotel Hilton Kyoto (`QKLpV`), 63/63 entries, 76 options. Totals: 289 entries, 376 options (walk 163, train 121, public_transport 46, car 24, metro 14, bus 8); filters walk<30 93, any<30 172, over60 36, multi-option 87. Option rules: walk when the OSM foot route ≤ 60 min; transit from Transitous when straight-line ≥ 1.2 km (mode mapped from MOTIS legs; mixed modes → `public_transport`; distance = car route); car fallback when neither walk nor transit is available. `enrichedDestinations: true` on `trips/YogjIO18JZfum055RWsq`; trip `destinationRefs` metadata refreshed; destination + trip summaries `version.lastUpdated` synced (`2026-12-20T03:15:52.344Z`). Verified: all entries fed, link/hotel/version/summary checks ok.
+  - **Rollback:** `node tmp/prod-travel-restore.mjs --file tmp/prd-backup-2026-12-20T03-15-35-198Z-japan-travel.json --apply` restores the pristine pre-write state (associatedTrips, version, trip refs/flag, summaries and removes the added `tripTravel.<linkId>` leaves). `tmp/enriched-restore-prod.mjs` (P7 test-data restore) was **not** applied — superseded by this full feed.
 
 ## Files
 

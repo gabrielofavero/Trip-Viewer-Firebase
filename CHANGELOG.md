@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.30.0] - 2026-12-19
+
+- 📈 **M260:** Hide single-traveler card on expenses summary
+- 🏆 **F212:** Add Distance from accomodation attributes to destination
+- 🐞 **B249:** Show import buttons when enabling modules
+
 ## [2.29.5] - 2026-11-28
 
 - 🐞 **B248:** Preserve data across edit page saves
