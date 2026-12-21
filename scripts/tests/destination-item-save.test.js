@@ -23,21 +23,23 @@ function editor(original, category = 'tourism') {
 	};
 	for (const [key, value] of Object.entries(values)) getID(`edit-${key}-1`).value = value;
 	const app = {
-		getID, writes: [], refreshes: 0, closed: 0,
+		getID, writes: [], closed: 0, updateSuccess: true,
+		optimisticUpdates: [], pendingDeletes: [], commits: [], rollbacks: [], unsaved: [], toasts: [],
 		regions: clone(original?.regions || []),
 		mapLinks: original?.mapsPerRegion
 			? { map: original.map, mapsPerRegion: true, regionMaps: clone(original.regionMaps) }
 			: { map: original?.map || '' },
+		imagesChanged: false, images: [],
+		tripTravel: clone(original?.tripTravel || {}),
 	};
 	const dependencies = {
-		'../../utils/dom.js': { getID },
-		'../../utils/loading.js': { startLoadingScreen: noop, stopLoadingScreen: noop },
+		'../../utils/dom.js': { getID, normalizeTikTokLink: async (link) => link },
 		'../../data/state.js': { DOCUMENT_ID: 'guide' },
 		'../../data/services/destination.service.js': {
 			COLLECTION: { DESTINATIONS: 'destinations' },
 			update: async (path, patch) => {
 				app.writes.push({ path, patch: clone(patch) });
-				return { success: true };
+				return { success: app.updateSuccess !== false };
 			},
 		},
 		'../../ui/map-links-editor.js': {
@@ -45,21 +47,42 @@ function editor(original, category = 'tourism') {
 		},
 		'../../ui/region-select.js': { getRegionPills: () => app.regions },
 		'../../i18n/translation.js': { translate: (key) => key },
-		'../../utils/messages.js': { displayMessage: noop },
+		'../../utils/messages.js': {
+			displayMessage: noop, displayPrompt: noop, closeMessage: noop,
+			openToast: (text) => app.toasts.push(text),
+		},
 		'./destination.js': {
 			ACTIVE_CATEGORY: category, getItem: () => original,
-			refreshDestination: async () => { app.refreshes++; },
+			applyOptimisticUpdate: (cat, id, item) => app.optimisticUpdates.push({ cat, id, item: clone(item) }),
+			beginOptimisticDelete: (cat, id) => app.pendingDeletes.push({ cat, id }),
+			commitOptimisticDelete: (cat, id) => app.commits.push({ cat, id }),
+			rollbackOptimisticDelete: (cat, id) => app.rollbacks.push({ cat, id }),
+			setDestinationCardUnsaved: (id, unsaved) => app.unsaved.push({ id, unsaved }),
 		},
 		'./support/dialog.js': {
 			getOpenId: () => 'place', closeDestinationDialog: () => { app.closed++; },
 		},
-		'./support/trip.js': { setPlannedDestination: async () => false },
+		'./support/trip.js': {
+			setPlannedDestination: async () => false,
+			refreshTripData: async () => {},
+		},
+		'./support/edit-images.js': {
+			initInlineImages: noop,
+			getInlineImages: () => app.images,
+			inlineImagesChanged: () => app.imagesChanged,
+		},
+		'../edit-destination/categories/trip-travel.js': {
+			initEntryTripTravel: noop,
+			getEntryTripTravel: () => app.tripTravel,
+		},
 	};
+	const firebase = { firestore: { FieldValue: { delete: () => 'DELETE_FIELD' } } };
 	const source = fs.readFileSync('public/assets/ts/pages/destination/edit-destination.ts', 'utf8');
 	const code = transformSync(source + '\nexport { saveEdit };', { loader: 'ts', format: 'cjs' }).code;
 	const module = { exports: {} };
-	vm.runInNewContext(code, { module, console, require: (path) => dependencies[path] || {} });
+	vm.runInNewContext(code, { module, console, firebase, require: (path) => dependencies[path] || {} });
 	app.save = (isNew = false) => module.exports.saveEdit(1, isNew);
+	app.delete = (id = 'place') => module.exports.deleteEdit(id);
 	return app;
 }
 
@@ -91,8 +114,10 @@ for (const category of ['tourism', 'restaurants', 'snacks', 'shopping', 'nightli
 			[`${category}.place`]: { ...baseline, name: 'Renamed museum' },
 		} }]);
 		assert.deepEqual(original, baseline, 'the loaded item must stay unchanged');
-		assert.equal(app.refreshes, 1);
 		assert.equal(app.closed, 1);
+		assert.equal(app.optimisticUpdates.length, 1);
+		assert.equal(app.optimisticUpdates[0].item.name, 'Renamed museum');
+		assert.equal(app.toasts.at(-1), 'destination.toasts.update_success');
 	});
 }
 
@@ -144,4 +169,70 @@ test('new and legacy entries save without undefined fields or borrowed metadata'
 		assert.equal('images' in saved, false);
 		assert.equal('tripTravel' in saved, false);
 	}
+});
+
+test('inline photo, travel and recent edits are saved with the entry', async () => {
+	const original = enrichedItem();
+	const app = editor(original);
+	app.getID('edit-isNew-1').checked = true;
+	app.imagesChanged = true;
+	app.images = [{ link: 'https://example.com/new.jpg', description: 'New' }];
+	app.tripTravel = {
+		hotel: [{ transport: 'metro', durationMinutes: 8, distance: { value: 2.4, unit: 'km' } }],
+	};
+	await app.save();
+	const saved = app.writes[0].patch['tourism.place'];
+	assert.equal(saved.isNew, true);
+	assert.deepEqual(saved.images, app.images);
+	assert.deepEqual(saved.tripTravel, app.tripTravel);
+});
+
+test('inline editor can clear all photos and travel data', async () => {
+	const original = enrichedItem();
+	const app = editor(original);
+	app.imagesChanged = true;
+	app.images = [];
+	app.tripTravel = {};
+	await app.save();
+	const saved = app.writes[0].patch['tourism.place'];
+	assert.deepEqual(saved.images, []);
+	assert.equal('tripTravel' in saved, false);
+});
+
+test('failed update keeps the optimistic card update and marks it unsaved', async () => {
+	const original = enrichedItem();
+	const app = editor(original);
+	app.updateSuccess = false;
+	app.getID('edit-name-1').value = 'Optimistic name';
+	await app.save();
+	assert.equal(app.writes[0].patch['tourism.place'].name, 'Optimistic name');
+	assert.equal(app.optimisticUpdates.length, 1);
+	assert.equal(app.optimisticUpdates[0].item.name, 'Optimistic name');
+	assert.equal(app.closed, 1);
+	assert.deepEqual(app.unsaved.at(-1), { id: 'place', unsaved: true });
+	assert.equal(app.toasts.at(-1), 'destination.toasts.update_error');
+});
+
+test('delete hides the card optimistically and commits only after success', async () => {
+	const app = editor(enrichedItem());
+	await app.delete('place');
+	assert.deepEqual(app.pendingDeletes, [{ cat: 'tourism', id: 'place' }]);
+	assert.equal(app.closed, 1);
+	assert.deepEqual(app.writes, [{
+		path: 'destinations/guide', patch: { 'tourism.place': 'DELETE_FIELD' },
+	}]);
+	assert.deepEqual(app.commits, [{ cat: 'tourism', id: 'place' }]);
+	assert.deepEqual(app.rollbacks, []);
+	assert.equal(app.toasts.at(-1), 'destination.toasts.delete_success');
+});
+
+test('failed delete restores the card with the unsaved marker', async () => {
+	const app = editor(enrichedItem());
+	app.updateSuccess = false;
+	await app.delete('place');
+	assert.deepEqual(app.pendingDeletes, [{ cat: 'tourism', id: 'place' }]);
+	assert.deepEqual(app.rollbacks, [{ cat: 'tourism', id: 'place' }]);
+	assert.deepEqual(app.commits, []);
+	assert.deepEqual(app.unsaved.at(-1), { id: 'place', unsaved: true });
+	assert.equal(app.toasts.at(-1), 'destination.toasts.delete_error');
 });

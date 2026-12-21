@@ -19,11 +19,13 @@ export function getDestinationCardHTML({
 	id,
 	item,
 	planned = '',
+	unsaved = false,
 }: {
 	j: number;
 	id: string;
 	item: any;
 	planned?: string;
+	unsaved?: boolean;
 }) {
 	return `
         <div class="dest-card" id="destinations-card-${j}" data-id="${id}" data-index="${j}" data-action="open-destination-dialog">
@@ -32,6 +34,7 @@ export function getDestinationCardHTML({
             <div class="dest-card-body">
                 <div class="dest-card-title">${getDestinationTitle(item)}</div>
             </div>
+            <div class="dest-card-unsaved" style="display: ${unsaved ? '' : 'none'};">${escapeHtml(translate('destination.unsaved'))}</div>
         </div>`;
 }
 

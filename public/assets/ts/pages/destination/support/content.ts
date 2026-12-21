@@ -2,7 +2,7 @@ import { getCurrencies } from '../../../app/config.js';
 import { LANGUAGES, translate } from '../../../i18n/translation.js';
 import { getDescriptionValue } from '../../../models/destination.model.js';
 import { getPriceValue } from '../../../models/destination.model.js';
-import { getPeriod } from '../categories.js';
+import { ACTIVE_CATEGORY, getPeriod } from '../categories.js';
 import { FIRESTORE_DESTINATIONS_DATA } from '../../../data/state.js';
 import { getDescriptionVisibility } from './visibility.js';
 import { getPriceVisibility } from './visibility.js';
@@ -52,6 +52,9 @@ export function getDestinationsAccordionBodyHTML({
 }
 
 export function getEditHTML(j) {
+	const hasTripTravel = Array.isArray(FIRESTORE_DESTINATIONS_DATA?.associatedTrips)
+		? FIRESTORE_DESTINATIONS_DATA.associatedTrips.some((link) => link?.id && link?.tripId)
+		: false;
 	return `
         <div class="edit-close-container">
             <button id="close-btn-${j}" class="close-btn">✕</button>
@@ -73,6 +76,15 @@ export function getEditHTML(j) {
                     <option value="2">${translate(`destination.scores.2`)}</option>
                     <option value="1">${translate(`destination.scores.1`)}</option>
                 </select>
+            </div>
+            <div class="edit-double-container aligned">
+                <i class="iconify color-icon edit" data-icon="material-symbols:schedule"></i>
+                <div class="edit-column-container">
+                    <label class="edit-checkbox-label" for="edit-isNew-${j}">
+                        <input type="checkbox" id="edit-isNew-${j}" />
+                        <span>${translate('destination.recent')}</span>
+                    </label>
+                </div>
             </div>
             <div class="edit-double-container" id="edit-planned-container-${j}" style="display: none;"}>
                 <i class="iconify color-icon edit" data-icon="fa-solid:check"></i>
@@ -151,9 +163,23 @@ export function getEditHTML(j) {
                 </div>
             </div>
             <div class="edit-double-container">
+                <i class="iconify color-icon edit" data-icon="material-symbols:image-outline"></i>
+                <div class="edit-column-container">
+                    <div class="edit-field-label">${translate('labels.image.title_plural')} <span class="edit-optional">(${translate('labels.optional')})</span></div>
+                    <div class="image-slot-carousel" id="edit-images-carousel-${j}"></div>
+                </div>
+            </div>
+            <div class="edit-double-container">
                 <i class="iconify color-icon edit" data-icon="lets-icons:video-fill"></i>
                 <div class="edit-column-container">
                     <input id="edit-media-${j}" class="edit-input" type="text" placeholder="${translate('labels.video')} (${translate('labels.optional')})" />
+                </div>
+            </div>
+            <div class="edit-double-container" id="edit-trip-travel-row-${j}" style="display: ${hasTripTravel ? '' : 'none'};">
+                <i class="iconify color-icon edit" data-icon="clarity:map-marker-solid"></i>
+                <div class="edit-column-container">
+                    <div class="edit-field-label">${translate('destination.tripTravel.title')}</div>
+                    <div class="trip-travel-section edit-trip-travel-host" id="${ACTIVE_CATEGORY}-trip-travel-${j}"></div>
                 </div>
             </div>
             <div class="edit-button-container">

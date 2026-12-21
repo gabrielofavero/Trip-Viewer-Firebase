@@ -31,6 +31,8 @@ interface RawTravelRow {
 const ENTRY_ROWS: Record<string, Record<string, RawTravelRow[]>> = {};
 /** Entry key → category + j (to re-render after association changes). */
 const ENTRY_META: Record<string, { category: string; j: number }> = {};
+/** Explicit associations for editors outside the edit-destination page (e.g. the inline dialog). */
+const ENTRY_ASSOCIATIONS: Record<string, DestinationTripLink[]> = {};
 /** Collapse state for entries with 2+ associations (default: collapsed). */
 const EXPANDED: Record<string, boolean> = {};
 let LISTENERS_BOUND = false;
@@ -47,28 +49,31 @@ export function initEntryTripTravel(
 	category: string,
 	j: number,
 	item?: { tripTravel?: Record<string, TravelOption[]> } | null,
+	associations?: DestinationTripLink[],
 ): void {
 	const key = `${category}-${j}`;
 	ENTRY_META[key] = { category, j };
+	if (Array.isArray(associations)) {
+		ENTRY_ASSOCIATIONS[key] = associations.map((link) => ({ ...link }));
+	}
 	if (item) {
 		ENTRY_ROWS[key] = normalizeEntryRows(item.tripTravel);
 	} else if (!ENTRY_ROWS[key]) {
 		ENTRY_ROWS[key] = {};
 	}
 
-	const body = document.querySelector<HTMLElement>(`#collapse-${category}-${j} .accordion-body`);
-	if (!body) return;
-
 	let container = getID<HTMLElement>(`${category}-trip-travel-${j}`);
 	if (!container) {
+		const body = document.querySelector<HTMLElement>(`#collapse-${category}-${j} .accordion-body`);
+		if (!body) return;
 		container = document.createElement('div');
 		container.id = `${category}-trip-travel-${j}`;
 		container.className = 'trip-travel-section';
 		container.style.display = 'none';
-		container.dataset.category = category;
-		container.dataset.index = String(j);
 		body.appendChild(container);
 	}
+	container.dataset.category = category;
+	container.dataset.index = String(j);
 
 	ensureListeners();
 	renderEntry(category, j);
@@ -86,7 +91,7 @@ export function getEntryTripTravel(
 	existing?: Record<string, TravelOption[]> | null,
 ): Record<string, TravelOption[]> {
 	const result: Record<string, TravelOption[]> = {};
-	const associations = getAssociationList();
+	const associations = getEntryAssociations(`${category}-${j}`);
 	const associationIds = new Set(associations.map((link) => link.id));
 
 	if (existing && typeof existing === 'object') {
@@ -150,7 +155,7 @@ function renderEntry(category: string, j: number): void {
 	const container = getID<HTMLElement>(`${category}-trip-travel-${j}`);
 	if (!container) return;
 
-	const associations = getAssociationList();
+	const associations = getEntryAssociations(key);
 	if (!associations.length) {
 		container.style.display = 'none';
 		container.innerHTML = '';
@@ -302,6 +307,10 @@ function onToggle(category: string, j: number): void {
 }
 
 // ======= Helpers =======
+
+function getEntryAssociations(key: string): DestinationTripLink[] {
+	return ENTRY_ASSOCIATIONS[key] ?? getAssociationList();
+}
 
 function captureEntryRowsFromDOM(category: string, j: number): void {
 	const key = `${category}-${j}`;

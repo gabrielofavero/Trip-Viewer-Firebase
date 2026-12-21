@@ -49,10 +49,10 @@ export const TRAVEL_FILTER_OPTIONS: { value: TravelFilterValue; labelKey: string
 	{ value: 'over_60_any', labelKey: 'destination.filter.travel.over_60_any' },
 ];
 
-export type TravelSortValue = 'closest_first' | 'furthest_first';
+export type TravelSortValue = 'shortest_first' | 'longest_first';
 
-/** Travel-distance sort values, in drawer order. */
-export const TRAVEL_SORT_VALUES: TravelSortValue[] = ['closest_first', 'furthest_first'];
+/** Travel-time sort values, in drawer order. */
+export const TRAVEL_SORT_VALUES: TravelSortValue[] = ['shortest_first', 'longest_first'];
 
 const METERS_PER_UNIT: Record<DistanceUnit, number> = {
 	m: 1,
@@ -257,20 +257,21 @@ export function matchesTravelFilter(
 }
 
 /**
- * Comparator for the travel-distance sort. Entries without travel info
- * (Infinity) always sort last, in both directions.
+ * Comparator for the travel-time sort (shortest duration from the
+ * accommodation first). Entries without travel info (Infinity) always sort
+ * last, in both directions.
  */
-export function compareTravelDistance(
+export function compareTravelDuration(
 	a: TravelOption[] = [],
 	b: TravelOption[] = [],
-	furthestFirst = false,
+	longestFirst = false,
 ): number {
-	const da = minTravelDistanceMeters(a);
-	const db = minTravelDistanceMeters(b);
+	const da = minTravelDuration(a);
+	const db = minTravelDuration(b);
 	if (da === db) return 0;
 	if (da === Infinity) return 1;
 	if (db === Infinity) return -1;
-	return furthestFirst ? db - da : da - db;
+	return longestFirst ? db - da : da - db;
 }
 
 // ======= Trip linkage =======

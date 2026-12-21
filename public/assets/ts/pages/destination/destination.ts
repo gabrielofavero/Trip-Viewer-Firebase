@@ -14,6 +14,11 @@ export { ACTIVE_CATEGORY } from './categories.js';
 export {
 	CONTENT,
 	applyContent,
+	applyOptimisticUpdate,
+	beginOptimisticDelete,
+	commitOptimisticDelete,
+	rollbackOptimisticDelete,
+	setDestinationCardUnsaved,
 	getDataSet,
 	getDestinationID,
 	getItemFromJ,

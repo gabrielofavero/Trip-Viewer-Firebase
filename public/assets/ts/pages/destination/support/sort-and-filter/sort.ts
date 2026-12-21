@@ -1,6 +1,6 @@
 import { translate } from '../../../../i18n/translation.js';
 import { normalizePriceBucket } from '../../../../models/destination.model.js';
-import { compareTravelDistance } from '../../../../models/trip-travel.model.js';
+import { compareTravelDuration } from '../../../../models/trip-travel.model.js';
 import { ACTIVE_CATEGORY, CONTENT, isPlanned } from '../../destination.js';
 import { getActiveEntryTravelOptions } from '../trip-travel.js';
 import {
@@ -80,11 +80,11 @@ export function sort(entries = CONTENT) {
 		return 0;
 	}
 
-	/** Shortest registered distance from the accommodation; entries without travel sort last. */
+	/** Shortest registered travel time from the accommodation; entries without travel sort last. */
 	function compareTravel(idA, idB, value) {
 		const optionsA = getActiveEntryTravelOptions(idA);
 		const optionsB = getActiveEntryTravelOptions(idB);
-		return compareTravelDistance(optionsA, optionsB, value === 'furthest_first');
+		return compareTravelDuration(optionsA, optionsB, value === 'longest_first');
 	}
 
 	// ---- Accessors ----
@@ -139,8 +139,8 @@ export function loadSortOptions(force = false) {
 
 	if (shouldDisplayTravel()) {
 		options.travel = {
-			closest_first: translate('destination.sort.travel.closest_first'),
-			furthest_first: translate('destination.sort.travel.furthest_first'),
+			shortest_first: translate('destination.sort.travel.shortest_first'),
+			longest_first: translate('destination.sort.travel.longest_first'),
 		};
 	}
 

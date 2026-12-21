@@ -43,6 +43,8 @@ export interface ImageSlot {
 export interface ImageSlotPickerOptions {
 	/** Id of the element that holds the carousel. */
 	containerId: string;
+	/** Storage folder for uploads (`destinations`/`trips`); defaults by page. */
+	uploadFolder?: string;
 	/** Live array of slots (mutated in place). */
 	images: ImageSlot[];
 	/** Maximum number of slots (omit for unlimited). */
@@ -353,7 +355,8 @@ function applySlotDialog(): void {
 				openToast(translate('messages.errors.no_upload_permission'));
 				return;
 			}
-			const folder = getHTMLpage() === 'edit-destination' ? 'destinations' : 'trips';
+			const folder =
+				options.uploadFolder || (getHTMLpage() === 'edit-destination' ? 'destinations' : 'trips');
 			const result = await uploadImage(`${folder}/${DOCUMENT_ID}`, file);
 			if (!result.link) {
 				openToast(translate('messages.errors.upload_error'));

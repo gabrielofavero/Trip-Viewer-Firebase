@@ -430,6 +430,13 @@
 			"title": "Delete destination",
 			"message": "Are you sure you want to delete the destination \"{{name}}\"? This action cannot be undone"
 		},
+		"unsaved": "Unsaved changes",
+		"toasts": {
+			"update_success": "Destination updated successfully",
+			"update_error": "Could not update the destination. Please try again later.",
+			"delete_success": "Destination deleted successfully",
+			"delete_error": "Could not delete the destination. Please try again later."
+		},
 		"tooltips": {
 			"map": "Google Maps or Apple Maps",
 			"video": "YouTube, TikTok or Instagram Reels"
@@ -680,9 +687,9 @@
 				"highest_first": "Highest price first"
 			},
 			"travel": {
-				"title": "Distance from accommodation",
-				"closest_first": "Closest first",
-				"furthest_first": "Furthest first"
+				"title": "Travel time from accommodation",
+				"shortest_first": "Shortest travel time first",
+				"longest_first": "Longest travel time first"
 			}
 		}
 	},

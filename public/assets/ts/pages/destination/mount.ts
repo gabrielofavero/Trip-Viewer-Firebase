@@ -87,6 +87,12 @@ let GRID: LazyGrid | null = null;
 /** True when the sentinel was created dynamically (view.html lightbox path). */
 let SENTINEL_CREATED = false;
 
+/** Entry ids with a delete in flight — hidden from re-renders until it resolves. */
+const PENDING_DELETES = new Set<string>();
+
+/** Entry ids whose optimistic UI could not be saved (card shows "Unsaved changes"). */
+const UNSAVED_IDS = new Set<string>();
+
 function getContainer(): HTMLElement {
 	return CONTAINER || getID('content');
 }
@@ -273,7 +279,7 @@ function loadMapDestination(link) {
 // Setters
 export function applyContent() {
 	const ordered = sort(CONTENT);
-	const filtered = filter(ordered);
+	const filtered = filter(ordered).filter((entry) => !PENDING_DELETES.has(entry.id));
 	getGrid()?.setItems(filtered);
 	return filtered;
 }
@@ -300,6 +306,7 @@ function getGrid(): LazyGrid | null {
 				item: entry.item,
 				j: entry.j,
 				planned: getPlanned(entry.id),
+				unsaved: UNSAVED_IDS.has(entry.id),
 			}),
 		8,
 		(entry) => entry.item?.name || '',
@@ -357,6 +364,90 @@ export function getItem(id) {
 export function isPlanned(id) {
 	const value = PLANNED_DESTINATION?.[ACTIVE_CATEGORY]?.[id];
 	return value && Object.keys(value).length > 0;
+}
+
+// Optimistic entry updates (no Firestore re-read / page refresh)
+export function applyOptimisticUpdate(category: string, id: string, item: any): void {
+	if (!category || !FIRESTORE_DESTINATIONS_DATA) return;
+	if (
+		!FIRESTORE_DESTINATIONS_DATA[category] ||
+		typeof FIRESTORE_DESTINATIONS_DATA[category] !== 'object'
+	) {
+		FIRESTORE_DESTINATIONS_DATA[category] = {};
+	}
+	FIRESTORE_DESTINATIONS_DATA[category][id] = item;
+	if (category !== ACTIVE_CATEGORY) return;
+
+	const entry = CONTENT.find((entry) => entry.id === id);
+	if (!entry) {
+		// New entry — rebuild the local grid (in-memory only) so the new card appears.
+		loadDestinationByType(category);
+		return;
+	}
+	entry.item = item;
+
+	const card = getID(`destinations-card-${entry.j}`);
+	if (!card) return;
+	card.outerHTML = getDestinationCardHTML({
+		id,
+		item,
+		j: entry.j,
+		planned: getPlanned(id),
+		unsaved: UNSAVED_IDS.has(id),
+	});
+}
+
+export function beginOptimisticDelete(category: string, id: string): void {
+	PENDING_DELETES.add(id);
+	if (category === ACTIVE_CATEGORY) hideDestinationCard(id);
+}
+
+export function commitOptimisticDelete(category: string, id: string): void {
+	PENDING_DELETES.delete(id);
+	UNSAVED_IDS.delete(id);
+	if (category && FIRESTORE_DESTINATIONS_DATA?.[category]) {
+		delete FIRESTORE_DESTINATIONS_DATA[category][id];
+	}
+	if (category !== ACTIVE_CATEGORY) return;
+
+	CONTENT = CONTENT.filter((entry) => entry.id !== id);
+	GRID?.removeItems((entry) => entry.id === id);
+	const remaining = Object.keys(FIRESTORE_DESTINATIONS_DATA?.[category] || {}).length;
+	if (remaining === 0) renderEmptyState();
+}
+
+export function rollbackOptimisticDelete(category: string, id: string): void {
+	PENDING_DELETES.delete(id);
+	if (category !== ACTIVE_CATEGORY) return;
+
+	const entry = CONTENT.find((entry) => entry.id === id);
+	if (!entry) return;
+	const card = getID(`destinations-card-${entry.j}`);
+	if (card) {
+		card.style.display = '';
+		return;
+	}
+	// Grid was rebuilt while the delete was pending — rebuild it again to bring the card back.
+	applyContent();
+}
+
+/** Toggles the "Unsaved changes" footer on the grid card for `id`. */
+export function setDestinationCardUnsaved(id: string, unsaved: boolean): void {
+	if (unsaved) UNSAVED_IDS.add(id);
+	else UNSAVED_IDS.delete(id);
+
+	const entry = CONTENT.find((entry) => entry.id === id);
+	if (!entry) return;
+	const card = getID(`destinations-card-${entry.j}`);
+	const label = card?.querySelector<HTMLElement>('.dest-card-unsaved');
+	if (label) label.style.display = unsaved ? '' : 'none';
+}
+
+function hideDestinationCard(id: string): void {
+	const entry = CONTENT.find((entry) => entry.id === id);
+	if (!entry) return;
+	const card = getID(`destinations-card-${entry.j}`);
+	if (card) card.style.display = 'none';
 }
 
 export async function refreshDestination() {

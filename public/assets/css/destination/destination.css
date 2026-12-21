@@ -958,6 +958,20 @@ h1::after {
 	flex: 1 1 auto;
 }
 
+/* Optimistic update failed — the footer sticks to the bottom of the card and
+   warns that what is shown was not persisted yet. */
+.dest-card-unsaved {
+	margin-top: auto;
+	padding: 8px 14px;
+	border-top: 1px solid var(--border-color);
+	background: var(--bg-tertiary);
+	color: var(--theme-color);
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1.3;
+	text-align: center;
+}
+
 /* Dialog score badge — circle + text, aligned top-right in the dialog header.
    Example: (5) Top Priority */
 .dialog-score-badge {
@@ -1306,5 +1320,308 @@ h1::after {
 #destination-dialog .dialog-edit-btn .iconify {
 	font-size: 18px;
 	pointer-events: none;
+}
+
+/*--------------------------------------------------------------
+# Inline Editor Extras — photos, travel options & recent flag
+--------------------------------------------------------------*/
+.edit-field-label {
+	font-size: 0.8125rem;
+	font-weight: 600;
+	color: var(--text-secondary);
+	line-height: 1.3;
+}
+
+.edit-optional {
+	font-weight: 400;
+	color: var(--text-muted);
+}
+
+.edit-checkbox-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	font-size: 0.9rem;
+	line-height: 1.3;
+	color: var(--text-primary);
+	user-select: none;
+}
+
+.edit-checkbox-label input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	accent-color: var(--theme-color);
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+/* Image slot carousel (destination photos) */
+#destination-dialog .image-slot-carousel {
+	display: flex;
+	align-items: stretch;
+	gap: 10px;
+	overflow-x: auto;
+	padding: 4px 2px 8px;
+	scroll-snap-type: x mandatory;
+	-webkit-overflow-scrolling: touch;
+}
+
+#destination-dialog .image-picker-card {
+	display: block;
+	flex: 0 0 auto;
+	width: 128px;
+	padding: 0;
+	margin: 0;
+	text-align: left;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	cursor: pointer;
+	background: var(--bg-secondary);
+	scroll-snap-align: start;
+	transition:
+		border-color var(--transition-fast),
+		transform var(--transition-fast),
+		box-shadow var(--transition-fast);
+}
+
+#destination-dialog .image-picker-card:hover {
+	border-color: rgba(var(--theme-color-rgb), 0.5);
+	transform: translateY(-2px);
+	box-shadow: var(--shadow-md);
+}
+
+#destination-dialog .image-picker-thumb {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 108px;
+	background-size: cover;
+	background-position: center;
+	background-color: var(--bg-tertiary);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+#destination-dialog .image-picker-thumb.placeholder {
+	background-image: none !important;
+}
+
+#destination-dialog .image-picker-icon {
+	font-size: 34px;
+}
+
+#destination-dialog .image-picker-label {
+	display: block;
+	padding: 6px 8px;
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-align: center;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	border-top: 1px solid var(--border-color);
+	color: var(--text-secondary);
+}
+
+[data-theme="dark"] #destination-dialog .image-picker-label {
+	color: var(--text-primary);
+}
+
+#destination-dialog .image-slot-card.is-add .image-picker-thumb {
+	background-color: var(--bg-tertiary);
+	border: 1px dashed var(--border-color);
+}
+
+/* Image slot dialog (shared image-slot-picker rendered above the dialog) */
+.image-slot-dialog .nice-form-group {
+	display: block;
+	margin-top: 16px;
+}
+
+.image-slot-dialog .nice-form-group > label {
+	display: block;
+	margin-bottom: 6px;
+	font-size: 0.8125rem;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.image-slot-dialog .nice-form-group > input[type="text"],
+.image-slot-dialog .nice-form-group > input[type="url"],
+.image-slot-dialog .nice-form-group > input[type="file"] {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 10px 12px;
+	border: 1.5px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-family: inherit;
+	font-size: 0.9rem;
+}
+
+.image-slot-dialog .nice-form-group > input:focus {
+	outline: none;
+	border-color: var(--theme-color);
+}
+
+.image-slot-dialog .optional {
+	font-weight: 400;
+	color: var(--text-muted);
+}
+
+/* Trip travel editor (shared with the edit-destination page) */
+.edit-trip-travel-host.trip-travel-section {
+	margin-top: 0;
+	padding-top: 0;
+	border-top: none;
+}
+
+.trip-travel-section {
+	margin-top: 20px;
+	padding-top: 16px;
+	border-top: 1px solid var(--border-color);
+}
+
+.trip-travel-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 10px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: var(--radius-md);
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-weight: 600;
+	font-size: 0.875rem;
+	cursor: pointer;
+	transition:
+		background var(--transition-fast),
+		border-color var(--transition-fast);
+	white-space: normal;
+	text-align: left;
+}
+
+.trip-travel-toggle:hover {
+	background: var(--box-color-hover);
+}
+
+.trip-travel-toggle .iconify {
+	transition: transform var(--transition-fast);
+}
+
+.trip-travel-toggle.is-expanded .iconify {
+	transform: rotate(180deg);
+}
+
+.trip-travel-groups {
+	margin-top: 10px;
+}
+
+.trip-travel-group + .trip-travel-group {
+	margin-top: 14px;
+}
+
+.trip-travel-group {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.trip-travel-group-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	font-size: 0.8125rem;
+	color: var(--text-secondary);
+}
+
+.trip-travel-group-title {
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.trip-travel-group-sep {
+	color: var(--text-muted);
+}
+
+.trip-travel-rows {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.trip-travel-row {
+	display: grid;
+	grid-template-columns: minmax(120px, 1.2fr) minmax(90px, 0.8fr) minmax(120px, 1fr) auto;
+	gap: 8px;
+	align-items: center;
+}
+
+.trip-travel-distance {
+	display: grid;
+	grid-template-columns: 1fr 68px;
+	gap: 6px;
+}
+
+.trip-travel-row input,
+.trip-travel-row select {
+	width: 100%;
+	min-height: 42px;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	border: 1.5px solid var(--border-color);
+	background: var(--bg-secondary);
+	color: var(--text-primary);
+	font-size: 0.875rem;
+}
+
+.trip-travel-row input:focus,
+.trip-travel-row select:focus {
+	outline: none;
+	border-color: var(--theme-color);
+}
+
+.trip-travel-remove {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 42px;
+	height: 42px;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border-color);
+	background: var(--bg-secondary);
+	color: var(--text-muted);
+	cursor: pointer;
+	transition:
+		color var(--transition-fast),
+		background var(--transition-fast);
+}
+
+.trip-travel-remove:hover {
+	color: var(--text-primary);
+	background: var(--box-color-hover);
+}
+
+.trip-travel-add {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+@media (max-width: 767px) {
+	.trip-travel-row {
+		grid-template-columns: 1fr;
+	}
+
+	.trip-travel-remove {
+		width: 100%;
+	}
 }
 

@@ -64,6 +64,9 @@ npm run dev:prd    # firebase use prd first (trip-viewer-prd)
 - 🏆 **F212:** Add Distance from accomodation attributes to destination
 - 🐞 **B249:** Show import buttons when enabling modules
 - 🐞 **B250:** Preserve destination item fields on save
+- 📈 **M261:** Sort destinations by travel time
+- 📈 **M262:** Complete inline destination editor fields
+- 📈 **M263:** Optimistic destination card save and delete
 
 ### November 2026
 

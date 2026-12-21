@@ -43,6 +43,18 @@ export class LazyGrid {
 		this.render();
 	}
 
+	/** Drops matching items from the stored list without re-rendering the visible DOM. */
+	removeItems(predicate: (item: any) => boolean): void {
+		const renderedRemoved = this.items
+			.slice(0, this.visibleCount)
+			.filter((item) => predicate(item)).length;
+		const before = this.items.length;
+		this.items = this.items.filter((item) => !predicate(item));
+		if (this.items.length === before) return;
+		this.visibleCount = Math.max(0, this.visibleCount - renderedRemoved);
+		this.updateSentinel(this.filtered().length > this.visibleCount);
+	}
+
 	getMatchingCount(): number {
 		return this.filtered().length;
 	}

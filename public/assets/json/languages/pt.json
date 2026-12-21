@@ -430,6 +430,13 @@
 			"title": "Excluir destino",
 			"message": "Tem certeza que deseja excluir o destino \"{{name}}\"? A ação não poderá ser desfeita"
 		},
+		"unsaved": "Alterações não salvas",
+		"toasts": {
+			"update_success": "Destino atualizado com sucesso",
+			"update_error": "Não foi possível atualizar o destino. Tente novamente mais tarde.",
+			"delete_success": "Destino excluído com sucesso",
+			"delete_error": "Não foi possível excluir o destino. Tente novamente mais tarde."
+		},
 		"tooltips": {
 			"map": "Google Maps ou Apple Maps",
 			"video": "YouTube, TikTok ou Instagram Reels"
@@ -680,9 +687,9 @@
 				"highest_first": "Maior preço primeiro"
 			},
 			"travel": {
-				"title": "Distância da hospedagem",
-				"closest_first": "Mais próximos primeiro",
-				"furthest_first": "Mais distantes primeiro"
+				"title": "Tempo de deslocamento da hospedagem",
+				"shortest_first": "Menor tempo primeiro",
+				"longest_first": "Maior tempo primeiro"
 			}
 		}
 	},

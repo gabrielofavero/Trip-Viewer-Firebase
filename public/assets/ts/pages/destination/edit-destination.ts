@@ -1,5 +1,4 @@
 import { getCurrencies } from '../../app/config.js';
-import { startLoadingScreen, stopLoadingScreen } from '../../utils/loading.js';
 import { getID, getRandomID, normalizeTikTokLink } from '../../utils/dom.js';
 import { DOCUMENT_ID } from '../../data/state.js';
 import { getLanguagePackName, LANGUAGES, translate } from '../../i18n/translation.js';
@@ -9,7 +8,7 @@ import {
 	validateMapLink,
 	validateMediaLink,
 } from '../../ui/fields.js';
-import { closeMessage, displayMessage, displayPrompt } from '../../utils/messages.js';
+import { closeMessage, displayMessage, displayPrompt, openToast } from '../../utils/messages.js';
 import { COLLECTION, update } from '../../data/services/destination.service.js';
 import { getUID } from '../../data/firebase/auth.js';
 import { getRatingClass } from './categories.js';
@@ -29,12 +28,19 @@ import {
 	initMapLinksEditor,
 	readMapLinksEditor,
 } from '../../ui/map-links-editor.js';
+import type { DestinationTripLink } from '../../models/schema.js';
+import { getEntryTripTravel, initEntryTripTravel } from '../edit-destination/categories/trip-travel.js';
+import { getInlineImages, initInlineImages, inlineImagesChanged } from './support/edit-images.js';
 import { FILTER_SORT_DATA } from './support/sort-and-filter/sort-and-filter.js';
 import {
 	ACTIVE_CATEGORY,
 	CONTENT,
+	applyOptimisticUpdate,
+	beginOptimisticDelete,
+	commitOptimisticDelete,
 	getItem,
-	refreshDestination,
+	rollbackOptimisticDelete,
+	setDestinationCardUnsaved,
 } from './destination.js';
 import {
 	openDestinationEditor,
@@ -74,10 +80,13 @@ export async function edit(j: number): Promise<void> {
 		regionMaps: item.regionMaps,
 		map: item.map || '',
 	});
+	initInlineImages(j, item.images);
+	initEntryTripTravel(ACTIVE_CATEGORY, j, item, getInlineTripAssociations());
 
 	function populateEditFields(j, item) {
 		getID(`edit-name-${j}`).value = item.name || '';
 		getID(`edit-emoji-${j}`).value = item.emoji || '';
+		(getID(`edit-isNew-${j}`) as HTMLInputElement).checked = Boolean(item.isNew);
 
 		populatePlannedDestinationEditField(id, j);
 
@@ -135,9 +144,10 @@ export async function add(): Promise<void> {
 	const ids = CONTENT.map((entry) => entry.id);
 	const id = getRandomID({ pool: ids });
 	// Use the full entry list (not the DOM) so the new editor index never
-	// collides with a card that lazy-loads later.
-	const j = CONTENT.length + 1;
-	const item = {
+	// collides with a card that lazy-loads later (or with a gap left by an
+	// optimistic delete that removed an entry from CONTENT).
+	const j = CONTENT.reduce((max, entry) => Math.max(max, entry.j || 0), 0) + 1;
+	const item: Record<string, any> = {
 		name: translate('destination.new'),
 		rating: 'default',
 		isNew: true,
@@ -146,9 +156,21 @@ export async function add(): Promise<void> {
 	openDestinationEditor({ j, id, item });
 
 	getID(`edit-delete-${j}`).style.visibility = 'hidden';
+	(getID(`edit-isNew-${j}`) as HTMLInputElement).checked = item.isNew === true;
 	applyDescriptionLanguage(j);
 	setAddListeners(j);
 	initMapLinksEditor(getEntryMapLinksRefs('edit', j), {});
+	initInlineImages(j, item.images);
+	initEntryTripTravel(ACTIVE_CATEGORY, j, item, getInlineTripAssociations());
+}
+
+/** Trip links of the current destination used by the inline travel editor. */
+function getInlineTripAssociations(): DestinationTripLink[] {
+	const links = (FIRESTORE_DESTINATIONS_DATA as any)?.associatedTrips;
+	if (!Array.isArray(links)) return [];
+	return links
+		.filter((link) => link && typeof link === 'object' && link.id && link.tripId)
+		.map((link) => ({ ...link }));
 }
 
 // Visibility
@@ -271,13 +293,14 @@ function applyDescriptionLanguage(j) {
 
 // Save Action
 async function saveEdit(j, isNew = false) {
-	startLoadingScreen();
 	const id = getOpenId();
 	const originalItem = isNew ? {} : getItem(id);
+	const category = ACTIVE_CATEGORY;
 	const mapLinks = readMapLinksEditor(getEntryMapLinksRefs('edit', j));
-	const item = {
+	const isNewField = getID(`edit-isNew-${j}`) as HTMLInputElement | null;
+	const item: Record<string, any> = {
 		// Like edit-trip's item builders, overlay form edits on the saved entry.
-		// Images, travel data, Places metadata and future fields have no inputs here.
+		// Places metadata and future fields have no inputs here.
 		...originalItem,
 		createdAt: originalItem?.createdAt || new Date().toISOString(),
 		description: {
@@ -291,23 +314,38 @@ async function saveEdit(j, isNew = false) {
 		media: getID(`edit-media-${j}`).value,
 		name: getID(`edit-name-${j}`).value,
 		rating: getID(`edit-rating-${j}`).value,
-		isNew: isNew ? true : originalItem?.isNew ?? false,
+		isNew:
+			typeof isNewField?.checked === 'boolean'
+				? isNewField.checked
+				: isNew
+					? true
+					: originalItem?.isNew ?? false,
 		regions: getRegionPills(`edit-regions-${j}`),
 		price: getValue('price', j),
 		website: getID(`edit-website-${j}`).value,
 	};
 
 	if (mapLinks.mapsPerRegion) {
-		(item as any).mapsPerRegion = true;
-		(item as any).regionMaps = mapLinks.regionMaps || {};
+		item.mapsPerRegion = true;
+		item.regionMaps = mapLinks.regionMaps || {};
 	} else {
 		// Switching to one map explicitly retires the per-region configuration.
 		delete item.mapsPerRegion;
 		delete item.regionMaps;
 	}
 
+	if (inlineImagesChanged(j)) {
+		item.images = getInlineImages(j);
+	}
+
+	const tripTravel = getEntryTripTravel(category, j, originalItem?.tripTravel);
+	if (Object.keys(tripTravel).length) {
+		item.tripTravel = tripTravel;
+	} else {
+		delete item.tripTravel;
+	}
+
 	if (!item.name) {
-		stopLoadingScreen();
 		displayMessage(translate('destination.edit'), translate('destination.errors.missing_title'));
 		return;
 	}
@@ -316,20 +354,47 @@ async function saveEdit(j, isNew = false) {
 		item.media = await normalizeTikTokLink(item.media);
 	}
 
-	const docPath = `${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`;
-	const [, plannedResult] = await Promise.all([
-		update(docPath, { [`${ACTIVE_CATEGORY}.${id}`]: item }),
-		setPlannedDestination(id, j),
-	]);
+	// setPlannedDestination reads the editor fields synchronously — start it
+	// before closing the dialog removes them.
+	let plannedFailed = false;
+	const plannedPromise = setPlannedDestination(id, j).catch(() => {
+		plannedFailed = true;
+		return false;
+	});
 
-	if (plannedResult) {
-		await refreshTripData();
+	// Optimistic UI: close the dialog and update the card immediately; the
+	// Firestore write continues behind the scenes and reports via toast.
+	setDestinationCardUnsaved(id, false);
+	closeDestinationDialog();
+	applyOptimisticUpdate(category, id, item);
+
+	const docPath = `${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`;
+	let updateResult: any = null;
+	try {
+		updateResult = await update(docPath, { [`${category}.${id}`]: item });
+	} catch {
+		updateResult = null;
+	}
+	const plannedResult = await plannedPromise;
+	const succeeded = updateResult?.success === true && !plannedFailed;
+
+	if (!succeeded) {
+		setDestinationCardUnsaved(id, true);
+		openToast(translate('destination.toasts.update_error'));
+		return;
 	}
 
-	await refreshDestination();
+	openToast(translate('destination.toasts.update_success'));
 
-	stopLoadingScreen();
-	closeDestinationDialog();
+	if (plannedResult) {
+		try {
+			await refreshTripData();
+			const latest = FIRESTORE_DESTINATIONS_DATA?.[category]?.[id] || item;
+			applyOptimisticUpdate(category, id, latest);
+		} catch {
+			// The destination itself was saved; the planned badge just stays as-is.
+		}
+	}
 
 	function getValue(type, j) {
 		const selectValue = getID(`edit-${type}-select-${j}`).value;
@@ -351,15 +416,31 @@ function promptDeleteEdit(j) {
 
 export async function deleteEdit(id) {
 	closeMessage();
-	startLoadingScreen();
+	const category = ACTIVE_CATEGORY;
 
-	await update(`${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`, {
-		[`${ACTIVE_CATEGORY}.${id}`]: firebase.firestore.FieldValue.delete(),
-	});
-
-	await refreshDestination();
-	stopLoadingScreen();
+	// Optimistic UI: close the dialog and hide the card right away; restore it
+	// with an "Unsaved changes" note if the delete fails.
 	closeDestinationDialog();
+	beginOptimisticDelete(category, id);
+
+	let result: any = null;
+	try {
+		result = await update(`${COLLECTION.DESTINATIONS}/${DOCUMENT_ID}`, {
+			[`${category}.${id}`]: firebase.firestore.FieldValue.delete(),
+		});
+	} catch {
+		result = null;
+	}
+
+	if (result?.success === true) {
+		commitOptimisticDelete(category, id);
+		openToast(translate('destination.toasts.delete_success'));
+		return;
+	}
+
+	rollbackOptimisticDelete(category, id);
+	setDestinationCardUnsaved(id, true);
+	openToast(translate('destination.toasts.delete_error'));
 }
 
 // Cancel Actions

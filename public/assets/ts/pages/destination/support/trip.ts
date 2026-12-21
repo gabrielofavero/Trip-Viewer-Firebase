@@ -290,7 +290,10 @@ async function persistItinerary(currentSchedules, updatedSchedules) {
 	if (!updatedSchedules?.length) return false;
 
 	if (updatedSchedules.some((day) => !day?.id)) {
-		await update(`trips/${TRIP_ID}`, { itinerary: updatedSchedules });
+		const result = await update(`trips/${TRIP_ID}`, { itinerary: updatedSchedules });
+		if (result?.success === false) {
+			throw new Error(result?.message || 'Itinerary update failed');
+		}
 		return true;
 	}
 
@@ -299,9 +302,12 @@ async function persistItinerary(currentSchedules, updatedSchedules) {
 	);
 	if (changedDays.length === 0) return false;
 
-	await Promise.all(
+	const results = await Promise.all(
 		changedDays.map((day) => update(`trips/${TRIP_ID}/itinerary/${day.id}`, pickPeriods(day))),
 	);
+	if (results.some((result) => result?.success === false)) {
+		throw new Error('Itinerary update failed');
+	}
 
 	return true;
 }

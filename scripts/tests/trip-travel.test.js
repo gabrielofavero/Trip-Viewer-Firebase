@@ -181,21 +181,28 @@ test('travel filters follow the resolved thresholds', async () => {
 	assert.equal(m.matchesTravelFilter(walking, 'everything'), true);
 });
 
-test('compareTravelDistance sorts closest/furthest and keeps entries without travel last', async () => {
+test('compareTravelDuration sorts by travel time and keeps entries without travel last', async () => {
 	const m = await modelPromise;
-	const near = [option('walk', 10, 500, 'm')];
-	const mid = [option('metro', 10, 2, 'km')];
-	const far = [option('car', 10, 5, 'km')];
+	// Distances and durations deliberately disagree so the comparator cannot pass by distance.
+	const nearSlow = [option('walk', 40, 500, 'm')];
+	const midFast = [option('metro', 10, 2, 'km')];
+	const farMedium = [option('car', 25, 5, 'km')];
 	const none = [];
 
-	const closest = [none, far, mid, near].sort((a, b) => m.compareTravelDistance(a, b));
-	assert.deepEqual(closest, [near, mid, far, none]);
+	const shortest = [none, farMedium, nearSlow, midFast].sort((a, b) => m.compareTravelDuration(a, b));
+	assert.deepEqual(shortest, [midFast, farMedium, nearSlow, none]);
 
-	const furthest = [none, near, mid, far].sort((a, b) => m.compareTravelDistance(a, b, true));
-	assert.deepEqual(furthest, [far, mid, near, none]);
+	const longest = [none, midFast, nearSlow, farMedium].sort((a, b) => m.compareTravelDuration(a, b, true));
+	assert.deepEqual(longest, [nearSlow, farMedium, midFast, none]);
+
+	// An entry is ranked by its fastest option, not by its closest one.
+	const multi = [option('walk', 45, 600, 'm'), option('metro', 12, 3, 'km')];
+	assert.equal(m.minTravelDuration(multi), 12);
+	assert.ok(m.compareTravelDuration(multi, [option('car', 20, 9, 'km')]) < 0);
 
 	assert.equal(m.minTravelDistanceMeters([option('walk', 10, 800, 'm'), option('metro', 10, 1, 'km')]), 800);
 	assert.equal(m.minTravelDistanceMeters([]), Infinity);
+	assert.equal(m.minTravelDuration([]), Infinity);
 	assert.equal(m.minTravelDuration([option('walk', 22, 800, 'm'), option('metro', 11, 1, 'km')]), 11);
 });
 
