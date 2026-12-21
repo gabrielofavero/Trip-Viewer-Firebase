@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.30.1] - 2026-12-21
+
+- 🐞 **B250:** Preserve destination item fields on save
+- 📈 **M261:** Sort destinations by travel time
+- 📈 **M262:** Complete inline destination editor fields
+- 📈 **M263:** Optimistic destination card save and delete
+
 ## [2.30.0] - 2026-12-19
 
 - 📈 **M260:** Hide single-traveler card on expenses summary

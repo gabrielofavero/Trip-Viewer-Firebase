@@ -1,11 +1,11 @@
 {
-  "build": 93,
+  "build": 94,
   "projects": {
     "trip-viewer-prd": {
-      "timestamp": "2026-12-20T02:20:33.208541+00:00",
+      "timestamp": "2026-12-21T12:58:21.693775+00:00",
       "version": {
-        "firebase": "34dfe8c8271938bc",
-        "system": "2.30.0"
+        "firebase": "0195f4f966158599",
+        "system": "2.30.1"
       }
     }
   }
